@@ -3,7 +3,7 @@ import plistlib
 import re
 
 root = Path(__file__).resolve().parents[1]
-for name in ["Sources/Core/RecurringRequests.swift", "Sources/Settings/ScriptsPage.swift"]:
+for name in ["Sources/Core/RecurringRequests.swift", "Sources/Settings/ScriptsPage.swift", "Sources/Core/RecurringScripts.swift", "Sources/Settings/RecurringScriptsPage.swift"]:
     text = (root / name).read_text()
     forbidden = [r"\bProcess\s*\(", r"\bURLSession\b", r"\bTimer\b", r"\bDispatchSource", r"\bNSAppleScript\b", r"\bNSScriptCommand\b", r"\bNSWorkspace\b", r"\bURLRequest\b"]
     for pattern in forbidden:

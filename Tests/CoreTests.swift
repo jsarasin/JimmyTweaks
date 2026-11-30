@@ -346,8 +346,8 @@ import CoreGraphics
         expect("Reject duplicate header", request.validationError != nil)
         request.headers = [RequestHeader(name: "Authorization", value: "Bearer key\r\nInjected: bad")]
         expect("Reject header injection", request.validationError != nil)
-        request.headers = []; request.method = "POST"; request.bodyKind = .json; request.body = "invalid"
-        expect("Reject malformed JSON", request.validationError != nil)
+        request.headers = []; request.method = "POST"; request.body = "arbitrary text {unfinished JSON"
+        expect("Accept arbitrary body text", request.validationError == nil)
         request.body = "{\"ok\": true}"
         expect("Accept JSON body", request.validationError == nil)
         let now = Date(timeIntervalSince1970: 1000)

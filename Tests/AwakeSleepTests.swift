@@ -100,6 +100,7 @@ enum AwakeSleepTests {
         let uiPower = AwakeSleepController(preferences: prefs, logger: logger, backend: uiBackend, automaticTimer: false, showsWarnings: false)
         let menu = NSMenu(), binding = AwakeSleepMenu(controller: uiPower)
         binding.append(to: menu)
+        assert(!menu.items.contains { ["Stop & Sleep Now", "Set Up Closed-Lid Helper…"].contains($0.title) })
         let awakeMenu = menu.items.first { $0.title == "Keep Awake" }!.submenu!
         assert(awakeMenu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["30 minutes", "1 hour", "2 hours", "3 hours", "5 hours", "Indefinitely", "Custom…"])
         awakeMenu.performActionForItem(at: 1)
@@ -131,13 +132,12 @@ enum AwakeSleepTests {
                                         presentHelperFailure: { alerts.append($0) })
         let menu = NSMenu(), binding = AwakeSleepMenu(controller: power)
         menu.autoenablesItems = false; binding.append(to: menu)
-        menu.performActionForItem(at: menu.items.firstIndex { $0.title == "Set Up Closed-Lid Helper…" }!)
+        power.configureHelper()
         assert(alerts.count == 1 && alerts[0].messageText == "Closed-Lid Support Unavailable")
         assert(alerts[0].informativeText.contains(backend.setupFailure!) && alerts[0].informativeText.contains("permanently disabled"))
         assert(alerts[0].buttons.map(\.title) == ["OK"])
         assert(power.helperSetupFailed && !power.canConfigureHelper && !power.helperAvailable && power.error == nil)
-        let unavailable = menu.items.first { $0.title == "Closed-Lid Helper Unavailable" }!
-        assert(!unavailable.isEnabled && menu.items.allSatisfy { $0.title.count < 50 })
+        assert(!menu.items.contains { $0.title.contains("Closed-Lid Helper") } && menu.items.allSatisfy { $0.title.count < 50 })
         power.configureHelper()
         assert(backend.events == ["configure"] && alerts.count == 1, "Failed setup must not retry or repeat its dialog")
         // A new controller and preference store represent an application relaunch.
@@ -166,7 +166,7 @@ enum AwakeSleepTests {
         assert(backend.events.isEmpty && power.session == nil, "Unresolved recovery must block all power actions")
         let menu = NSMenu(), binding = AwakeSleepMenu(controller: power)
         binding.append(to: menu)
-        assert(menu.items.first { $0.title == "Stop & Sleep Now" }?.isEnabled == false)
+        assert(!menu.items.contains { $0.title == "Stop & Sleep Now" })
         assert(menu.items.first { $0.title == "Keep Awake" }!.submenu!.items.filter { !$0.isSeparatorItem }.allSatisfy { !$0.isEnabled })
         backend.powerActionsAllowed = true
         power.start(.keepAwake, duration: nil)

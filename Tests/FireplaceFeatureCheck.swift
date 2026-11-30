@@ -221,12 +221,13 @@ import ImageIO
         defer { window.orderOut(nil); context.iconAbsorber.shutdown(); runtime.shortcuts.shutdown() }
         func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
         let page = window.contentViewController!.children.flatMap(\.children).compactMap { $0 as? VisualEffectsPageController }.first!
-        let toggle = page.controls["visualEffects.static.option.fireplace"] as! ActionButton
+        let toggle = page.controls["visualEffects.static.option.fireplace"] as! SnowStormOptionsControl
+        let fireplaceSegment = SnowStormOptionsControl.options.firstIndex { $0.key == .stormFireplace }!
         let width = page.controls["visualEffects.static.option.fireplaceWidth"] as! NSSlider
         let height = page.controls["visualEffects.static.option.fireplaceHeight"] as! NSSlider
         let offset = page.controls["visualEffects.static.option.fireplaceOffset"] as! NSSlider
         let area = views(page.view).first { $0.identifier?.rawValue == "visualEffects.static.configuration" }!
-        check(toggle.state == .off && toggle.isEnabled, "Snow Storm exposes an opt-in Fireplace checkbox")
+        check(!toggle.isSelected(forSegment: fireplaceSegment) && toggle.isEnabled, "Snow Storm exposes an opt-in Fireplace segment")
         check(!width.isEnabled && width.minValue == 30 && width.maxValue == 80 && width.integerValue == 50,
               "Fireplace Width is disabled while Fireplace is off and spans thirty to eighty percent")
         check(!height.isEnabled && height.minValue == 80 && height.maxValue == 320 && height.integerValue == 158,
@@ -234,8 +235,9 @@ import ImageIO
         check(!offset.isEnabled && offset.minValue == -100 && offset.maxValue == 100 && offset.integerValue == 0 &&
               offset.numberOfTickMarks == 3 && !offset.allowsTickMarkValuesOnly,
               "Fireplace Offset has continuous movement, a center tick, and a centered default")
-        toggle.performClick(nil); page.refreshValues(); window.layoutIfNeeded()
-        check(prefs.bool(.stormFireplace) && toggle.state == .on, "native checkbox action saves the Fireplace preference")
+        _ = toggle.accessibilitySegments[fireplaceSegment].accessibilityPerformPress()
+        page.refreshValues(); window.layoutIfNeeded()
+        check(prefs.bool(.stormFireplace) && toggle.isSelected(forSegment: fireplaceSegment), "native segmented action saves the Fireplace preference")
         check(width.isEnabled && height.isEnabled && offset.isEnabled, "turning on Fireplace enables its adjusters")
         width.integerValue = 80; _ = width.sendAction(width.action!, to: width.target)
         check(prefs.int(.stormFireplaceWidth) == 80, "the width adjuster saves its value immediately")

@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private func finishLaunching(_ context: SettingsContext, loginLaunch: Bool) {
         let preferences = context.preferences, logger = context.logger, runtime = context.runtime
-        menuBar = MenuBarController(preferences: preferences, openSettings: { [weak self] in self?.showSettings(nil) }, restoreIcons: { [weak self] in self?.context?.iconAbsorber.restoreAll() }, awakeSleep: context.awakeSleep, iconAbsorber: context.iconAbsorber)
+        menuBar = MenuBarController(preferences: preferences, openSettings: { [weak self] in self?.showSettings(nil) }, awakeSleep: context.awakeSleep, iconAbsorber: context.iconAbsorber, timelyHelper: context.timelyHelper)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         logger.log("application", "launch", "version=\(version); build=\(build); session=\(UUID().uuidString); reason=\(loginLaunch ? "login" : "deliberate")")
@@ -78,16 +78,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings?.window?.isRestorable = false; settings?.close(); settings = nil
         context.permissions.stopMonitoringForTermination()
         context.requests.shutdown()
+        context.timelyHelper.shutdown()
         staticEffects?.shutdown()
         menuBar?.shutdown()
         context.iconAbsorber.shutdown()
+        context.scripts.shutdown { [weak self] in
+            self?.shutdownPower(context)
+        }
+        return .terminateLater
+    }
+    private func shutdownPower(_ context: SettingsContext) {
         context.awakeSleep.shutdown { [weak self] powerResult in
             if case .failure(let error) = powerResult {
                 context.logger.log("awake-sleep", "shutdown.restore.failure", error.localizedDescription, severity: "WARN")
             }
             self?.shutdownRuntime(context, powerResult: powerResult)
         }
-        return .terminateLater
     }
     private func shutdownRuntime(_ context: SettingsContext, powerResult: Result<Void, Error>) {
         context.runtime.shutdown { [weak self] result in

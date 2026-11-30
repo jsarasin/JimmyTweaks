@@ -254,6 +254,7 @@ enum FreshInstallCleanup {
         _ = try PermissionResetter.arguments(bundleIdentifier: bundleIdentifier)
         return ["Library/Logs/Jimmy Tweaks", "Library/Caches/" + bundleIdentifier,
                 "Library/Application Support/" + bundleIdentifier + "/RecurringRequests",
+                "Library/Application Support/" + bundleIdentifier + "/RecurringScripts",
                 "Library/Saved Application State/" + bundleIdentifier + ".savedState"].map { home.appendingPathComponent($0, isDirectory: true) }
     }
     static func removeUserData(bundleIdentifier: String, defaults: UserDefaults, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {

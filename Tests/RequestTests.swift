@@ -40,7 +40,7 @@ enum RequestTests {
     private static func definition() -> RequestDefinition {
         var row = RequestDefinition(); row.name = "Private API payload marker"; row.url = "https://api.invalid/test?key=private-query"
         row.method = "POST"; row.headers = [RequestHeader(name: "Authorization", value: "Bearer private-token")]
-        row.bodyKind = .json; row.body = "{\"hello\":\"world\"}"; return row
+        row.body = "{\"hello\":\"world\"}"; return row
     }
     private static func persistence(root: URL) throws {
         let directory = root.appendingPathComponent("storage")
@@ -48,6 +48,12 @@ enum RequestTests {
         try store.update { $0.enabled = true; $0.requests = [row] }
         let loaded = RequestStore(directory: directory)
         assert(loaded.state.enabled && loaded.state.requests == [row])
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as! [String: Any]
+        for kind in ["None", "JSON", "Text"] {
+            legacy["bodyKind"] = kind
+            let decoded = try JSONDecoder().decode(RequestDefinition.self, from: JSONSerialization.data(withJSONObject: legacy))
+            assert(decoded == row, "Saved requests retain their body when the old format selector is removed")
+        }
         let attrs = try FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent("state.json").path)
         assert((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
         let dirAttrs = try FileManager.default.attributesOfItem(atPath: directory.path)
@@ -167,9 +173,19 @@ enum RequestTests {
             assert((request.httpBody != nil) == row.allowsBody)
         }
         row.method = "POST"
-        row.headers.append(RequestHeader(name: "Content-Type", value: "application/custom+json"))
+        let jsonRequest = try row.makeURLRequest()
+        assert(jsonRequest.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        row.body = "  arbitrary text 🧪\r\n{unfinished JSON\n"
+        let textRequest = try row.makeURLRequest()
+        assert(textRequest.httpBody == Data(row.body.utf8) && textRequest.value(forHTTPHeaderField: "Content-Type") == "text/plain; charset=utf-8",
+               "Body text is sent verbatim without JSON validation")
+        row.headers.append(RequestHeader(name: "content-type", value: "application/custom+json"))
         let custom = try row.makeURLRequest()
         assert(custom.value(forHTTPHeaderField: "Content-Type") == "application/custom+json")
+        row.body = ""
+        let empty = try row.makeURLRequest()
+        assert(empty.httpBody == nil, "An empty editor sends no body")
+        row = definition()
         RequestStubProtocol.handler.withValue { handler in handler = { request, client, source in
             assert(request.value(forHTTPHeaderField: "Authorization") == "Bearer private-token")
             client.urlProtocol(source, didReceive: HTTPURLResponse(url: request.url!, statusCode: 422, httpVersion: "HTTP/1.1", headerFields: ["X-Reply": "present"])!, cacheStoragePolicy: .notAllowed)
@@ -233,14 +249,31 @@ enum RequestTests {
         let controller = RequestController(preferences: preferences, store: RequestStore(), transport: transport, automaticScheduling: false, observeWorkspace: false)
         let context = SettingsContext(preferences: preferences, permissions: permissions, runtime: runtime, logger: logger, login: LoginService(preferences: preferences), requests: controller)
         let page = ScriptsPageController(.scripts, context: context); _ = page.view
-        let id = try controller.add(); page.selectRequest(id)
+        assert(!page.requestEditor.window!.isVisible, "Opening the requests page must not open an editor")
+        (page.controls["scripts.add"] as! ActionButton).performClick(nil)
+        let id = controller.state.requests[0].id, editorWindow = page.requestEditor.window!
+        assert(editorWindow.isVisible && page.controls["scripts.name"]!.window === editorWindow,
+               "Creating a request opens its fields in a separate window")
+        assert(!page.controls["scripts.name"]!.isDescendant(of: page.view), "The editor is absent from the Settings page")
+        defer { page.requestEditor.close() }
         (page.controls["scripts.url"] as! CommitField).stringValue = "http://localhost:8080/api"
         (page.controls["scripts.name"] as! CommitField).stringValue = "Never index this private API"
+        editorWindow.close()
+        (page.controls["scripts.edit"] as! ActionButton).performClick(nil)
+        assert(editorWindow.isVisible && (page.controls["scripts.name"] as! CommitField).stringValue == "Never index this private API",
+               "Reopening the selected request preserves its unsaved draft")
         let method = page.controls["scripts.method"] as! ActionPopup
+        let body = page.controls["scripts.body"] as! NSTextView
+        assert(page.controls["scripts.bodyKind"] == nil && body.isEditable, "The body is a single editable text entry, including for GET drafts")
+        assert(body.font?.isFixedPitch == true && body.enclosingScrollView?.rulersVisible == true)
+        let ruler = body.enclosingScrollView!.verticalRulerView as! RequestBodyLineNumberRuler
+        assert(ruler.lineCount == 1, "An empty body starts at line 1")
+        assert(editorWindow.makeFirstResponder(body))
+        body.insertText("arbitrary text\r\n🧪\n", replacementRange: NSRange(location: 0, length: 0))
+        assert(ruler.lineCount == 3, "Line numbers update after typing, including CRLF, Unicode, and a trailing empty line")
         method.selectItem(withTitle: "POST"); method.handler?(method.indexOfSelectedItem)
-        let kind = page.controls["scripts.bodyKind"] as! ActionPopup
-        kind.selectItem(withTitle: "JSON"); kind.handler?(kind.indexOfSelectedItem)
-        (page.controls["scripts.body"] as! NSTextView).string = "{\"test\":true}"
+        body.string = "{\"test\":true}"
+        assert(ruler.lineCount == 1, "Replacing the body refreshes the line numbers")
         (page.controls["scripts.headers.add"] as! ActionButton).handler?()
         let headerName = page.controls["scripts.header.0.name"] as! CommitField
         let headerValue = page.controls["scripts.header.0.value"] as! CommitField
@@ -265,6 +298,26 @@ enum RequestTests {
         (page.controls["scripts.rowEnabled"] as! ActionButton).state = .on
         (page.controls["scripts.save"] as! ActionButton).handler?()
         assert(controller.state.requests[0].schedule == .daily(hour: 10, minute: 30) && controller.nextRun(id) != nil)
+        editorWindow.close()
+        assert(!controller.stopped && controller.nextRun(id) != nil, "Closing the editor must preserve scheduling")
+        (page.controls["scripts.duplicate"] as! ActionButton).performClick(nil)
+        let copyID = controller.state.requests.last!.id
+        assert(editorWindow.isVisible && copyID != id && (page.controls["scripts.rowEnabled"] as! ActionButton).state == .off,
+               "Duplicating a request opens its copy with scheduling disabled")
+        editorWindow.close()
+        page.scriptsTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        assert(editorWindow.isVisible && (page.controls["scripts.name"] as! CommitField).stringValue == controller.state.requests[0].name,
+               "Selecting a saved request opens it for editing")
+        (page.controls["scripts.remove"] as! ActionButton).performClick(nil)
+        assert(!editorWindow.isVisible, "Removing the edited request closes its window")
+        page.selectRequest(copyID)
+        try controller.reset(); page.refreshValues()
+        assert(!editorWindow.isVisible && !(page.controls["scripts.edit"] as! ActionButton).isEnabled,
+               "Reset closes the editor and disables Edit when there are no requests")
+        // Restore a scheduled request for the independent Settings lifecycle checks below.
+        let restoredID = try controller.add(); var restored = controller.state.requests[0]
+        restored.url = "http://localhost:8080/api"; restored.schedule = .daily(hour: 10, minute: 30); restored.enabled = true
+        try controller.update(restored); try controller.setEnabled(true)
         let settings = SettingsWindowController(context: context)
         settings.showWindow(nil); context.navigate?(SearchDestination(page: .scripts, controlID: ""))
         let window = settings.window!
@@ -276,13 +329,35 @@ enum RequestTests {
         }
         window.setContentSize(NSSize(width: 960, height: 700)); try snapshot("requests-960")
         window.setContentSize(NSSize(width: 780, height: 700)); try snapshot("requests-780")
-        context.navigate?(SearchDestination(page: .scripts, controlID: "scripts.body")); try snapshot("requests-editor-780")
+        context.navigate?(SearchDestination(page: .scripts, controlID: "scripts.body", requestID: restoredID)); settle()
         let visiblePage = window.contentViewController!.children.flatMap(\.children).compactMap { $0 as? ScriptsPageController }.first!
+        let searchedWindow = visiblePage.requestEditor.window!
+        assert(searchedWindow.isVisible && searchedWindow !== window, "Search opens the request in its own window")
         let editorScroll = visiblePage.controls["scripts.body"]!.enclosingScrollView!
-        let editorRect = visiblePage.scroll.documentView!.convert(editorScroll.bounds, from: editorScroll)
-        assert(visiblePage.scroll.documentVisibleRect.intersects(editorRect), "Search must scroll the outer page to nested text editors")
+        let searchedBody = visiblePage.controls["scripts.body"] as! NSTextView
+        searchedBody.string = "{\n  \"message\": \"A long body line that wraps as the editor window narrows. \(String(repeating: "More text. ", count: 12))\",\n  \"enabled\": true\n}\n"
+        let searchedRuler = editorScroll.verticalRulerView as! RequestBodyLineNumberRuler
+        for width in [720.0, 560.0] {
+            searchedWindow.setContentSize(NSSize(width: width, height: 700)); searchedWindow.layoutIfNeeded()
+            visiblePage.focus("scripts.body"); settle()
+            let document = visiblePage.requestEditor.scroll.documentView!
+            let editorRect = document.convert(editorScroll.bounds, from: editorScroll)
+            assert(visiblePage.requestEditor.scroll.documentVisibleRect.intersects(editorRect), "Search scrolls the editor window to nested text editors")
+            assert(editorRect.minX >= 0 && editorRect.maxX <= document.bounds.width, "The editor fits at default and minimum window widths")
+            assert(searchedRuler.lineCount == 5, "Wrapped text keeps one number per logical line")
+            let content = searchedWindow.contentView!, bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds)!
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])!.write(to: root.appendingPathComponent("requests-editor-\(Int(width)).png"))
+        }
+        searchedBody.string = (1...120).map { "Line \($0)" }.joined(separator: "\n") + "\n"
+        searchedBody.scrollRangeToVisible(NSRange(location: (searchedBody.string as NSString).length, length: 0)); settle()
+        assert(searchedRuler.lineCount == 121 && searchedBody.visibleRect.minY > 0, "Line numbers follow scrolling through a long body")
+        let scrolledContent = searchedWindow.contentView!, scrolledBitmap = scrolledContent.bitmapImageRepForCachingDisplay(in: scrolledContent.bounds)!
+        scrolledContent.cacheDisplay(in: scrolledContent.bounds, to: scrolledBitmap)
+        try scrolledBitmap.representation(using: .png, properties: [:])!.write(to: root.appendingPathComponent("requests-editor-scrolled.png"))
         context.navigate?(SearchDestination(page: .scripts, controlID: "scripts.response")); try snapshot("requests-response-780")
-        settings.close(); assert(!controller.stopped && controller.nextRun(id) != nil, "Closing Settings must preserve scheduling")
+        visiblePage.requestEditor.close()
+        settings.close(); assert(!controller.stopped && controller.nextRun(restoredID) != nil, "Closing Settings must preserve scheduling")
         controller.shutdown(); preferences.set(true, for: .suspended)
         logger.shutdown {}
     }

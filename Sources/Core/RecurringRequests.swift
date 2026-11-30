@@ -5,8 +5,6 @@ struct RequestHeader: Codable, Equatable {
     var value: String
 }
 
-enum RequestBodyKind: String, Codable, CaseIterable { case none = "None", json = "JSON", text = "Text" }
-
 enum RequestSchedule: Codable, Equatable {
     case manual
     case interval(minutes: Int)
@@ -47,7 +45,6 @@ struct RequestDefinition: Codable, Equatable, Identifiable {
     var url = ""
     var method = "GET"
     var headers: [RequestHeader] = []
-    var bodyKind = RequestBodyKind.none
     var body = ""
     var schedule = RequestSchedule.manual
     var enabled = false
@@ -79,9 +76,6 @@ struct RequestDefinition: Codable, Equatable, Identifiable {
             }
         }
         guard body.utf8.count <= 1_048_576 else { return "Request bodies must be at most 1 MiB." }
-        if allowsBody && bodyKind == .json {
-            guard let data = body.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else { return "Enter a valid JSON body." }
-        }
         return nil
     }
 }
@@ -139,7 +133,7 @@ final class RequestStore {
             for index in state.history.indices {
                 if state.history[index].body.count > 65_536 { state.history[index].body = Data(state.history[index].body.prefix(65_536)); state.history[index].truncated = true }
             }
-        } catch { loadError = "Saved requests could not be loaded. Reset Recurring Requests to replace the saved data." }
+        } catch { loadError = "Saved requests could not be loaded. Reset Recurring HTTP to replace the saved data." }
     }
     func update(replacingUnreadableData: Bool = false, _ change: (inout RequestState) -> Void) throws {
         guard loadError == nil || replacingUnreadableData else { throw RequestError.message(loadError!) }

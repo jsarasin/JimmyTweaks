@@ -15,10 +15,19 @@ Closing Settings leaves enabled features running in the background.
 Open the app again from Applications to change settings.
 Suspend All persists across launches. Use Quit Jimmy Tweaks to stop the process.
 
-Recurring Requests sends HTTP/API requests with configurable methods, headers,
+Recurring HTTP sends HTTP/API requests with configurable methods, headers,
 and JSON/text bodies. Use Manual Only and Run Once, or enable an interval/daily
 schedule. Quit cancels requests and timers; no request worker remains running.
 Request definitions and bounded response history are stored locally.
+
+Recurring Scripts runs configured local programs manually or on a schedule.
+Configure the program, arguments, working directory, shell, and output in its
+editor. Quit stops active commands and their process groups.
+
+Timely Helper plays sequential activities with a live menu countdown. Save a
+schedule for reuse, choose a notification sound and volume, and enable sound
+on the activities that should ring. Notification playback restores the previous
+system output volume afterward. Closing Settings keeps the schedule running.
 
 Window support depends on macOS and each application's Accessibility behavior.
 Threshold mode can briefly delay ordinary Command-clicks.

@@ -64,7 +64,7 @@ private final class FixtureAudio: OutputAudioHardware {
     static func statusItem() throws {
         let prefs = PreferenceStore(defaults: MemoryDefaults()); prefs.set(true, for: .menuBarAudio)
         let hardware = FixtureAudio()
-        let bar = MenuBarController(preferences: prefs, openSettings: {}, restoreIcons: {}, audio: OutputAudioController(hardware: hardware))
+        let bar = MenuBarController(preferences: prefs, openSettings: {}, audio: OutputAudioController(hardware: hardware))
         defer { bar.shutdown() }
         settle()
         let button = bar.buttonForTesting!

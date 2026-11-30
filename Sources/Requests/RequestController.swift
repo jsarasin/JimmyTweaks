@@ -21,10 +21,12 @@ extension RequestDefinition {
         var request = URLRequest(url: URL(string: url)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.httpMethod = method
         for header in headers { request.setValue(header.value, forHTTPHeaderField: header.name) }
-        if allowsBody && bodyKind != .none {
-            request.httpBody = Data(body.utf8)
+        if allowsBody && !body.isEmpty {
+            let data = Data(body.utf8)
+            request.httpBody = data
             if request.value(forHTTPHeaderField: "Content-Type") == nil {
-                request.setValue(bodyKind == .json ? "application/json" : "text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
+                let isJSON = (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil
+                request.setValue(isJSON ? "application/json" : "text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
             }
         }
         return request
@@ -144,7 +146,7 @@ final class RequestController {
     var status: String {
         if let error = error ?? store.loadError { return error }
         if stopped { return "Stopped" }
-        if !state.enabled { return "Requests are off. Enable Recurring Requests to run saved requests." }
+        if !state.enabled { return "Requests are off. Enable Recurring HTTP to run saved requests." }
         if preferences.bool(.suspended) { return "Paused by Suspend All." }
         if sleeping || !sessionActive { return "Paused until this Mac and user session are active." }
         return "\(active.count) running · \(nextRuns.count) scheduled. Missed runs are skipped."
@@ -203,7 +205,7 @@ final class RequestController {
         catch { self.error = error.localizedDescription; changed(); throw error }
     }
     func runNow(_ id: UUID) throws {
-        guard available else { throw RequestError.message("Enable Recurring Requests and resume Jimmy Tweaks before running a request.") }
+        guard available else { throw RequestError.message("Enable Recurring HTTP and resume Jimmy Tweaks before running a request.") }
         guard let definition = state.requests.first(where: { $0.id == id }) else { throw RequestError.message("Select a saved request first.") }
         guard !isRunning(id) else { throw RequestError.message("This request is already running.") }
         try start(definition); changed()

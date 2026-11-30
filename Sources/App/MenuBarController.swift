@@ -1,27 +1,131 @@
 import AppKit
 
+private final class TimelySkipButton: NSButton {
+    private var hoverArea: NSTrackingArea?
+    private var hovered = false {
+        didSet { updateAppearance() }
+    }
+    override var isEnabled: Bool { didSet { updateAppearance() } }
+
+    private func updateAppearance() {
+        contentTintColor = isEnabled ? (hovered ? .white : .labelColor) : .disabledControlTextColor
+        needsDisplay = true
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        // Menus also call this while moving into a control to begin tracking.
+        // Only a real press should start the button's click tracking.
+        guard event.type == .leftMouseDown, isEnabled else { return }
+        super.mouseDown(with: event)
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .enabledDuringMouseDrag], owner: self)
+        addTrackingArea(area); hoverArea = area
+    }
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hovered = false
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        if isEnabled && (hovered || cell?.isHighlighted == true) {
+            NSColor.controlAccentColor.withAlphaComponent(cell?.isHighlighted == true ? 1 : 0.85).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
+        }
+        super.draw(dirtyRect)
+    }
+}
+
+private final class TimelyActivityMenuView: NSView {
+    private let icon = NSImageView()
+    private let title = NSTextField(labelWithString: "")
+    private let remaining = NSTextField(labelWithString: "")
+    let skip = TimelySkipButton()
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 360, height: 38))
+        autoresizingMask = [.width]
+        title.font = .menuFont(ofSize: 0)
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        remaining.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        remaining.textColor = .secondaryLabelColor
+        remaining.alignment = .right
+        remaining.setAccessibilityLabel("Time remaining")
+        icon.imageScaling = .scaleProportionallyDown
+        skip.title = ""
+        skip.image = NSImage(systemSymbolName: "forward.end.fill", accessibilityDescription: "Skip to next")
+        skip.imagePosition = .imageOnly
+        skip.isBordered = false
+        skip.toolTip = "skip to next"
+        skip.setAccessibilityLabel("Skip to next")
+        skip.identifier = NSUserInterfaceItemIdentifier("timelyHelper.menu.skip")
+        for view in [icon, title, remaining, skip] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            icon.widthAnchor.constraint(equalToConstant: 24),
+            icon.heightAnchor.constraint(equalToConstant: 24),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            remaining.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 12),
+            remaining.widthAnchor.constraint(equalToConstant: 76),
+            skip.leadingAnchor.constraint(equalTo: remaining.trailingAnchor, constant: 8),
+            skip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            skip.widthAnchor.constraint(equalToConstant: 28),
+            skip.heightAnchor.constraint(equalToConstant: 28)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("Programmatic interface") }
+
+    func refresh(_ controller: TimelyHelperController?) {
+        let step = controller?.run?.current
+        icon.image = TimelyIconArt.image(step?.iconID ?? "clock")
+        title.stringValue = step?.title ?? (controller?.completed == true ? "Schedule complete" : "Ready to play")
+        title.toolTip = title.stringValue
+        remaining.stringValue = step == nil ? "—" : TimelyDuration.text(controller?.remainingSeconds ?? 0)
+        skip.isEnabled = step != nil && controller?.available == true
+        toolTip = controller?.summary
+        needsDisplay = true
+    }
+}
+
 /// An optional, first-party status item. It never changes foreign status items.
 final class MenuBarController: NSObject, NSMenuDelegate {
     private let preferences: PreferenceStore
     private let openSettings: () -> Void
-    private let restoreIcons: () -> Void
     private var item: NSStatusItem?
     private var observation: NSObjectProtocol?
     private let audio: OutputAudioController
     private let powerMenu: AwakeSleepMenu?
     private let iconAbsorber: IconAbsorberController?
+    private let timelyHelper: TimelyHelperController?
+    private var timelyObservers: [NSObjectProtocol] = []
+    private let timelyStatus = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let timelyActivity = TimelyActivityMenuView()
     private var absorbedMenuItems: [NSMenuItem] = []
     private let audioQueue = DispatchQueue(label: "app.jimmytweaks.status-volume", qos: .userInitiated)
     private let audioAllowed = Locked(false)
     private var stopped = false
-    private let suspendItem = NSMenuItem(title: "Suspend All", action: nil, keyEquivalent: "")
-    init(preferences: PreferenceStore, openSettings: @escaping () -> Void, restoreIcons: @escaping () -> Void, audio: OutputAudioController = OutputAudioController(), awakeSleep: AwakeSleepController? = nil, iconAbsorber: IconAbsorberController? = nil) {
-        self.preferences = preferences; self.openSettings = openSettings; self.restoreIcons = restoreIcons
+    init(preferences: PreferenceStore, openSettings: @escaping () -> Void, audio: OutputAudioController = OutputAudioController(), awakeSleep: AwakeSleepController? = nil, iconAbsorber: IconAbsorberController? = nil, timelyHelper: TimelyHelperController? = nil) {
+        self.preferences = preferences; self.openSettings = openSettings
         self.audio = audio
         self.powerMenu = awakeSleep.map(AwakeSleepMenu.init(controller:))
         self.iconAbsorber = iconAbsorber
+        self.timelyHelper = timelyHelper
         super.init()
         observation = NotificationCenter.default.addObserver(forName: .preferencesChanged, object: preferences, queue: .main) { [weak self] _ in self?.update() }
+        if let timelyHelper {
+            for name in [Notification.Name.timelyHelperChanged, .timelyHelperTick] {
+                timelyObservers.append(NotificationCenter.default.addObserver(forName: name, object: timelyHelper, queue: .main) { [weak self] _ in self?.updateCountdown() })
+            }
+        }
         update()
     }
     static func makeIcon() -> NSImage {
@@ -33,9 +137,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         audioAllowed.withValue { $0 = enabled }
         item?.button?.toolTip = enabled ? "Jimmy Tweaks — scroll for volume; middle-click to mute" : "Jimmy Tweaks"
         guard preferences.bool(.showMenuBarIcon) else {
-            if let item { NSStatusBar.system.removeStatusItem(item) }; item = nil; return
+            if let item { item.menu?.removeAllItems(); NSStatusBar.system.removeStatusItem(item) }; item = nil; return
         }
-        guard item == nil else { return }
+        guard item == nil else { updateCountdown(); return }
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.autosaveName = "JimmyTweaks.MenuBar"
         status.button?.image = Self.makeIcon(); status.button?.toolTip = "Jimmy Tweaks"
@@ -51,16 +155,35 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             button.toolTip = enabled ? "Jimmy Tweaks — scroll for volume; middle-click to mute" : "Jimmy Tweaks"
         }
         let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false
-        powerMenu?.append(to: menu)
         let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ","); settings.target = self
         menu.addItem(settings); menu.addItem(.separator())
-        suspendItem.target = self; suspendItem.action = #selector(toggleSuspension); menu.addItem(suspendItem)
-        let restore = NSMenuItem(title: "Restore Absorbed Icons", action: #selector(restore), keyEquivalent: ""); restore.target = self; menu.addItem(restore)
-        menu.addItem(.separator()); menu.addItem(withTitle: "Quit Jimmy Tweaks", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        status.menu = menu; item = status
+        if timelyHelper != nil {
+            menu.addItem(.sectionHeader(title: "Timely Helper"))
+            timelyActivity.skip.target = self; timelyActivity.skip.action = #selector(skipActivity)
+            timelyStatus.view = timelyActivity; menu.addItem(timelyStatus)
+            menu.addItem(.separator())
+        }
+        powerMenu?.append(to: menu)
+        menu.addItem(withTitle: "Quit Jimmy Tweaks", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        status.menu = menu; item = status; updateCountdown()
+    }
+    private func updateCountdown() {
+        timelyStatus.title = timelyHelper?.summary ?? ""
+        timelyActivity.refresh(timelyHelper)
+        guard let item, let button = item.button else { return }
+        let text = timelyHelper?.countdown ?? ""
+        item.length = text.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        button.imagePosition = .imageLeading
+        if button.title != text {
+            button.attributedTitle = NSAttributedString(string: text, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.labelColor])
+        }
+        let audioHelp = audioAllowed.snapshot ? " — scroll for volume; middle-click to mute" : ""
+        button.toolTip = text.isEmpty ? "Jimmy Tweaks" + audioHelp : "Jimmy Tweaks — " + (timelyHelper?.summary ?? "") + audioHelp
+        button.setAccessibilityValue(text.isEmpty ? "" : timelyHelper?.summary ?? "")
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
-        suspendItem.state = preferences.bool(.suspended) ? .on : .off; powerMenu?.refresh()
+        powerMenu?.refresh()
+        updateCountdown()
         refreshAbsorbedItems(in: menu)
     }
     private func refreshAbsorbedItems(in menu: NSMenu) {
@@ -90,7 +213,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             absorbedMenuItems.append(row)
         }
         absorbedMenuItems.append(.separator())
-        for (index, row) in absorbedMenuItems.enumerated() { menu.insertItem(row, at: index) }
+        // Settings and its separator stay above the dynamic absorbed-app section.
+        for (index, row) in absorbedMenuItems.enumerated() { menu.insertItem(row, at: index + 2) }
     }
     @objc private func openAbsorbedItem(_ sender: NSMenuItem) {
         guard let absorbed = sender.representedObject as? AbsorbedStatusItem else { return }
@@ -124,12 +248,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
     @objc private func showSettings() { openSettings() }
-    @objc private func restore() { restoreIcons() }
-    @objc private func toggleSuspension() { preferences.set(!preferences.bool(.suspended), for: .suspended) }
+    @objc private func skipActivity() { timelyHelper?.skip() }
     func shutdown() {
         stopped = true; audioAllowed.withValue { $0 = false }
         if let observation { NotificationCenter.default.removeObserver(observation) }; observation = nil
-        if let item { NSStatusBar.system.removeStatusItem(item) }; item = nil
+        timelyObservers.forEach(NotificationCenter.default.removeObserver); timelyObservers = []
+        if let item { item.menu?.removeAllItems(); NSStatusBar.system.removeStatusItem(item) }; item = nil
     }
     deinit { shutdown() }
     #if TESTING

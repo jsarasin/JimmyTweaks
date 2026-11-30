@@ -39,7 +39,7 @@ enum ModuleIcons {
     static func image(for page: SettingsPage, appearance a: ModuleIconAppearance) -> NSImage {
         let image = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { _ in
             let hues: [SettingsPage: CGFloat] = [.general: 0.59, .permissions: 0.33, .window: 0.54, .visualEffects: 0.77,
-                .iconAbsorber: 0.93, .shortcuts: 0.12, .scripts: 0.07, .awakeSleep: 0.66, .logging: 0.46, .about: 0.65]
+                .iconAbsorber: 0.93, .shortcuts: 0.12, .scripts: 0.57, .recurringScripts: 0.07, .awakeSleep: 0.66, .timelyHelper: 0.39, .logging: 0.46, .about: 0.65]
             let color = NSColor(calibratedHue: hues[page] ?? 0.6, saturation: 0.75, brightness: 0.95, alpha: 1)
             let tile = NSBezierPath(roundedRect: NSRect(x: 4, y: 4, width: 56, height: 56), xRadius: 16, yRadius: 16)
             let foreground: NSColor
@@ -87,6 +87,12 @@ enum ModuleIcons {
                 let p = NSBezierPath(); p.move(to: NSPoint(x: x, y: y)); p.curve(to: NSPoint(x: x + 12, y: y + 1), controlPoint1: NSPoint(x: x + 3, y: y - 7), controlPoint2: NSPoint(x: x + 10, y: y - 5)); p.lineWidth = 2.2; p.lineCapStyle = .round; p.stroke()
             }
             switch page {
+            case .timelyHelper:
+                oval(17, 15, 30, 32)
+                box(27, 49, 10, 5, radius: 2)
+                line([NSPoint(x: 32, y: 41), NSPoint(x: 32, y: 31), NSPoint(x: 39, y: 27)])
+                line([NSPoint(x: 46, y: 19), NSPoint(x: 51, y: 14), NSPoint(x: 58, y: 24)], width: 3)
+                eyes(24, 29)
             case .awakeSleep:
                 oval(17, 17, 30, 30)
                 line([NSPoint(x: 32, y: 40), NSPoint(x: 32, y: 31), NSPoint(x: 40, y: 27)])
@@ -119,6 +125,11 @@ enum ModuleIcons {
                 for y in [CGFloat(25), 33] { for x in stride(from: CGFloat(20), through: 44, by: 8) { oval(x - 1.5, y - 1.5, 3, 3, fill: true) } }
                 line([NSPoint(x: 38, y: 52), NSPoint(x: 30, y: 42), NSPoint(x: 37, y: 42), NSPoint(x: 29, y: 32)], width: 2.6)
             case .scripts:
+                oval(15, 15, 34, 34)
+                line([NSPoint(x: 15, y: 32), NSPoint(x: 49, y: 32)], width: 2)
+                oval(25, 15, 14, 34)
+                line([NSPoint(x: 40, y: 20), NSPoint(x: 49, y: 20), NSPoint(x: 49, y: 28)], width: 2)
+            case .recurringScripts:
                 box(18, 15, 28, 36, radius: 5); line([NSPoint(x: 23, y: 42), NSPoint(x: 29, y: 37), NSPoint(x: 23, y: 32)], width: 2.5)
                 line([NSPoint(x: 33, y: 31), NSPoint(x: 40, y: 31)], width: 2.3)
                 oval(32, 12, 20, 20); line([NSPoint(x: 42, y: 27), NSPoint(x: 42, y: 21), NSPoint(x: 47, y: 19)], width: 2)

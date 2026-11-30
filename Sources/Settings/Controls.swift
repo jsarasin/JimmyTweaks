@@ -145,22 +145,37 @@ final class SettingsContext {
     let awakeSleep: AwakeSleepController
     let workers: WorkerLifecycle
     let requests: RequestController
+    let scripts: ScriptController
+    let timelyHelper: TimelyHelperController
     let catalog = SearchCatalog()
     var navigate: ((SearchDestination) -> Void)?
     var confirm: ((String, String, @escaping () -> Void) -> Void)?
     var showMessage: ((String, String) -> Void)?
     var refresh: (() -> Void)?
     var resetAndUninstallWorkers: (() -> Void)?
-    init(preferences: PreferenceStore, permissions: PermissionCoordinator, runtime: RuntimeCoordinator, logger: FileLogger, login: LoginService, iconAbsorber: IconAbsorberController? = nil, awakeSleep: AwakeSleepController? = nil, workers: WorkerLifecycle? = nil, requests: RequestController? = nil) {
+    init(preferences: PreferenceStore, permissions: PermissionCoordinator, runtime: RuntimeCoordinator, logger: FileLogger, login: LoginService, iconAbsorber: IconAbsorberController? = nil, awakeSleep: AwakeSleepController? = nil, workers: WorkerLifecycle? = nil, requests: RequestController? = nil, scripts: ScriptController? = nil, timelyHelper: TimelyHelperController? = nil) {
         self.preferences = preferences; self.permissions = permissions; self.runtime = runtime; self.logger = logger; self.login = login
         self.iconAbsorber = iconAbsorber ?? IconAbsorberController(preferences: preferences, permissions: permissions, logger: logger)
         self.workers = workers ?? WorkerLifecycle(defaults: preferences.defaults)
         self.awakeSleep = awakeSleep ?? AwakeSleepController(preferences: preferences, logger: logger, backend: SystemPowerBackend(workers: self.workers))
+        self.timelyHelper = timelyHelper ?? TimelyHelperController(preferences: preferences)
         #if TESTING
         self.requests = requests ?? RequestController(preferences: preferences, store: RequestStore())
+        self.scripts = scripts ?? ScriptController(preferences: preferences, store: ScriptStore())
         #else
         self.requests = requests ?? RequestController(preferences: preferences, store: RequestStore(directory: RequestStore.defaultDirectory))
+        self.scripts = scripts ?? ScriptController(preferences: preferences, store: ScriptStore(directory: ScriptStore.defaultDirectory))
         #endif
+    }
+    func openScriptOutput(_ path: String) {
+        let url = URL(fileURLWithPath: path), workspace = NSWorkspace.shared
+        guard FileManager.default.fileExists(atPath: path),
+              let editor = workspace.urlForApplication(toOpen: url.deletingPathExtension().appendingPathExtension("txt")) ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+            showMessage?("Couldn’t Open Output File", "The file may have been moved or removed, or no plain-text editor is available."); return
+        }
+        workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
+            if error != nil { DispatchQueue.main.async { self?.showMessage?("Couldn’t Open Output File", "The plain-text editor could not open the output file.") } }
+        }
     }
     func openLog() {
         logger.flush { [weak self] result in
@@ -274,6 +289,9 @@ class SettingsPageController: NSViewController {
         refreshers.append { [weak editor] in editor?.refresh(value: prefs.int(key), enabled: enabled(), resetRevision: prefs.resetRevision) }
     }
     func focus(_ id: String) {
+        focusControl(id, in: scroll, window: view.window)
+    }
+    func focusControl(_ id: String, in scroll: NSScrollView, window: NSWindow?) {
         guard let control = controls[id] else { return }
         focusHighlight?.cancel(); highlightedControl?.layer?.borderWidth = 0
         highlightedControl = control
@@ -284,8 +302,8 @@ class SettingsPageController: NSViewController {
             let target: NSView = enclosing != nil && enclosing !== scroll ? enclosing! : control
             document.scrollToVisible(document.convert(target.bounds, from: target).insetBy(dx: -8, dy: -12))
         }
-        if let native = control as? NSControl, native.isEnabled { view.window?.makeFirstResponder(native) }
-        if let text = control as? NSTextView, text.isEditable { view.window?.makeFirstResponder(text) }
+        if let native = control as? NSControl, native.isEnabled { window?.makeFirstResponder(native) }
+        if let text = control as? NSTextView, text.isEditable { window?.makeFirstResponder(text) }
         control.wantsLayer = true
         control.layer?.borderColor = NSColor.controlAccentColor.cgColor; control.layer?.borderWidth = 2; control.layer?.cornerRadius = 5
         let highlight = DispatchWorkItem { [weak control] in control?.layer?.borderWidth = 0 }

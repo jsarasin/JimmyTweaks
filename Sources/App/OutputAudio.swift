@@ -11,10 +11,18 @@ struct AudioFeedback {
 }
 protocol OutputAudioHardware {
     func defaultOutput() throws -> AudioEndpoint
+    func endpoint(_ device: UInt32) throws -> AudioEndpoint
     func gains(_ device: UInt32) throws -> [AudioGain]
     func setGain(_ device: UInt32, channel: UInt32, value: Float32) throws
     func mutes(_ device: UInt32) throws -> [AudioMute]
     func setMute(_ device: UInt32, channel: UInt32, muted: Bool) throws
+}
+extension OutputAudioHardware {
+    func endpoint(_ device: UInt32) throws -> AudioEndpoint {
+        let current = try defaultOutput()
+        guard current.id == device else { throw OutputAudioError.unavailable }
+        return current
+    }
 }
 enum OutputAudioError: LocalizedError {
     case unavailable, unsupported, failed(OSStatus)
@@ -113,8 +121,11 @@ struct CoreAudioOutputHardware: OutputAudioHardware {
     func defaultOutput() throws -> AudioEndpoint {
         let id: UInt32 = try read(AudioObjectID(kAudioObjectSystemObject), address(kAudioHardwarePropertyDefaultOutputDevice, scope: kAudioObjectPropertyScopeGlobal), initial: 0)
         guard id != kAudioObjectUnknown else { throw OutputAudioError.unavailable }
-        let uid: CFString? = try read(id, address(kAudioDevicePropertyDeviceUID, scope: kAudioObjectPropertyScopeGlobal), initial: Optional<CFString>.none)
-        return AudioEndpoint(id: id, uid: uid as String? ?? "device-\(id)")
+        return try endpoint(id)
+    }
+    func endpoint(_ device: UInt32) throws -> AudioEndpoint {
+        let uid: CFString? = try read(device, address(kAudioDevicePropertyDeviceUID, scope: kAudioObjectPropertyScopeGlobal), initial: Optional<CFString>.none)
+        return AudioEndpoint(id: device, uid: uid as String? ?? "device-\(device)")
     }
     private func channels(_ device: UInt32, selector: AudioObjectPropertySelector) throws -> [UInt32] {
         if writable(device, address(selector)) { return [kAudioObjectPropertyElementMain] }

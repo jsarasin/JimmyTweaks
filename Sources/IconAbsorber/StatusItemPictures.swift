@@ -3,7 +3,7 @@ import ScreenCaptureKit
 
 enum StatusItemPictures {
     /// Captures only the native menu-bar window, never underlying application windows.
-    /// No permission prompt here: picture capture is an explicit optional user action.
+    /// Uses existing permission only, for missing icons or an explicit picture refresh.
     static func capture(_ items: [AbsorbedStatusItem], knownItems: [AbsorbedStatusItem], completion: @escaping ([String: NSImage]) -> Void) {
         guard CGPreflightScreenCaptureAccess(), !items.isEmpty else { completion([:]); return }
         Task {

@@ -14,14 +14,16 @@ enum IconAbsorberPreviewTests {
         preferences.set(false, for: .iconAbsorberPositionPanels)
         preferences.iconAbsorberSelection = IconAbsorberSelection(["org.example.preview"])
         preferences.set(true, for: .iconAbsorberEnabled)
-        var trusted = true
+        var trusted = true, recording = false, captures = 0
         let permissions = PermissionCoordinator(checkAccessibility: { trusted }, checkEventPosting: { false }, requestEventPosting: { false },
-                                              checkListening: { false }, requestListening: { false }, checkScreenRecording: { false })
+                                              checkListening: { false }, requestListening: { false }, checkScreenRecording: { recording })
         let item = AbsorbedStatusItem(id: "preview/item", bundle: "org.example.preview", name: "Preview Fixture", pid: 12345, index: 0,
                                      identifier: "item", label: "", element: AXUIElementCreateApplication(12345), frame: CGRect(x: 100, y: 0, width: 24, height: 24), actions: [kAXPressAction])
         let unsupported = AbsorbedStatusItem(id: "system/item", bundle: "com.apple.MenuBarAgent", name: "System", pid: 12346, index: 0,
                                             identifier: "com.apple.menuextra.audiovideo", label: "Audio and Video Controls", element: AXUIElementCreateApplication(12346), frame: nil, actions: [])
         let snapshot = Locked(StatusItemSnapshot(items: [item], systemItems: [unsupported]))
+        let originalIcon = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: nil)!.copy() as! NSImage
+        originalIcon.size = NSSize(width: 36, height: 24); originalIcon.isTemplate = true
         let calls = Locked<[String]>([]), actionResult = Locked(AXError.actionUnsupported)
         let visibleSurfaces = Locked<[StatusItemAccess.Surface]>([])
         var time = Date(timeIntervalSince1970: 1_000)
@@ -30,7 +32,11 @@ enum IconAbsorberPreviewTests {
         operations.performAction = { _, action in calls.withValue { $0.append(action) }; return actionResult.snapshot }
         operations.canPost = { preconditionFailure("Preview tests must not post native mouse events") }
         let module = IconAbsorberController(preferences: preferences, permissions: permissions, logger: logger,
-                                            scanItems: { snapshot.snapshot }, invocationOperations: operations,
+                                            scanItems: { snapshot.snapshot }, capturePictures: { items, known, completion in
+                                                captures += 1
+                                                assert(items.allSatisfy { candidate in known.contains { $0.id == candidate.id } })
+                                                completion(Dictionary(uniqueKeysWithValues: items.map { ($0.id, originalIcon) }))
+                                            }, invocationOperations: operations,
                                             surfaces: { visibleSurfaces.snapshot }, now: { time })
         let runtime = RuntimeCoordinator(preferences: preferences, permissions: permissions, logger: logger)
         let context = SettingsContext(preferences: preferences, permissions: permissions, runtime: runtime, logger: logger,
@@ -48,13 +54,23 @@ enum IconAbsorberPreviewTests {
         }
         assert(button().isEnabled && module.canInvokeStatusItems && !module.isHolding,
                "A compatibility pause must restore icons while leaving native preview invocation enabled")
-        let bar = MenuBarController(preferences: preferences, openSettings: {}, restoreIcons: { module.restoreAll() }, iconAbsorber: module)
+        let bar = MenuBarController(preferences: preferences, openSettings: {}, iconAbsorber: module)
         let menu = bar.menuForTesting!
         func menuRows() -> [NSMenuItem] { menu.items.filter { $0.representedObject is AbsorbedStatusItem } }
         bar.menuNeedsUpdate(menu); bar.menuNeedsUpdate(menu)
         assert(menuRows().count == 1 && menuRows()[0].title == item.name && menuRows()[0].image != nil,
                "Reopening the J menu lists each selected status item once with its application name and fallback icon")
         assert(menuRows()[0].isEnabled && menuRows()[0].image!.size.width <= 18 && menuRows()[0].image!.size.height <= 18)
+        assert(menu.items.first?.title == "Settings…" && menu.item(at: 1)?.isSeparatorItem == true)
+        assert(!menu.items.contains { ["Suspend All", "Restore Absorbed Icons"].contains($0.title) })
+        assert(captures == 0, "Automatic icon capture must use existing Screen Recording permission only")
+        recording = true; permissions.refresh()
+        wait { module.images[item.id] != nil && !module.capturing }
+        bar.menuNeedsUpdate(menu)
+        assert(captures == 1 && menuRows()[0].image?.isTemplate == true && menuRows()[0].image?.size == NSSize(width: 18, height: 12),
+               "Original status icons appear beside app names, retaining their proportions and template rendering")
+        module.refresh(); wait { module.state == "Compatibility Pause" }
+        assert(captures == 1, "Cached icons must not trigger repeated captures")
         menu.performActionForItem(at: menu.index(of: menuRows()[0]))
         wait { calls.snapshot == [kAXPressAction] && module.invocationFailed }
         calls.withValue { $0 = [] }
@@ -94,6 +110,21 @@ enum IconAbsorberPreviewTests {
         preferences.set(false, for: .suspended)
         wait { module.state == "Compatibility Pause" }
 
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        assert(!module.canInvokeStatusItems && !module.active, "Wake and Space changes cannot resume an inactive session")
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        wait { module.state == "Compatibility Pause" }
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        assert(!module.canInvokeStatusItems && !module.active, "Session activation cannot resume an asleep Mac")
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        wait { module.state == "Compatibility Pause" }
+
         // Missing helper is a visibility failure, not a failure to open visible controls.
         snapshot.withValue { $0.systemItems = [] }; module.refresh()
         wait { module.failure != nil }
@@ -120,7 +151,7 @@ enum IconAbsorberPreviewTests {
         module.restoreAll(); bar.menuNeedsUpdate(menu)
         assert(menuRows().isEmpty && !menu.items.contains { $0.title == "Absorbed Icons" },
                "Restore All removes the absorbed section while preserving the normal J menu")
-        assert(menu.items.contains { $0.title == "Settings…" } && menu.items.contains { $0.title == "Restore Absorbed Icons" })
+        assert(menu.items.first?.title == "Settings…" && !menu.items.contains { $0.title == "Restore Absorbed Icons" })
         bar.shutdown(); module.shutdown(); runtime.shortcuts.shutdown(); window.orderOut(nil)
         print("Icon Absorber preview and J-menu regressions passed: named icons, native action routing, multiple/disappearing items, suspension/restoration, persistent errors, and surface tracking. No real status item was invoked.")
     }

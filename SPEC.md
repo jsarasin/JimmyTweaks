@@ -7,7 +7,7 @@ Deliverable: a native Swift/AppKit utility; this document contains requirements,
 
 ## 1. Authority and product contract
 
-Jimmy Tweaks is a hidden, single-process macOS agent that provides system-wide window resizing and moving, with one native Settings window. **Recurring Requests** sends configurable HTTP/API calls manually or on optional schedules.
+Jimmy Tweaks is a hidden, single-process macOS agent that provides system-wide window resizing and moving, with one native Settings window. **Recurring HTTP** sends configurable HTTP/API calls manually or on optional schedules. **Recurring Scripts** runs configured local executables with shell arguments, PWD, output destinations, and optional schedules.
 
 This specification consolidates the current request and the finalized decisions retrievable from the referenced “macOS Window Resizing Utility” conversation. The retrieved conversation ends with the confirmed architectural choices and independent configurable moving threshold. The current request supplies the remaining binding scope. Details not expressly fixed by those sources are resolved here, especially in §16; they are implementation decisions, not claims about inaccessible earlier messages.
 
@@ -132,17 +132,22 @@ Sidebar order:
 
 1. **General**.
 2. **Permissions**.
-3. **Window Move & Resize**.
-4. **Visual Effects**.
-5. **Icon Absorber**.
-6. **Custom Shortcuts**.
-7. **Recurring Requests**.
-8. **Logging**.
-9. **About**.
+3. **Logging**.
+4. **About**.
+
+A divider separates these settings from activities:
+
+5. **Window Move & Resize**.
+6. **Visual Effects**.
+7. **Icon Absorber**.
+8. **Custom Shortcuts**.
+9. **Recurring HTTP**.
+10. **Recurring Scripts**.
+11. **Awake & Sleep**.
 
 Keep a search field visible at the top of the sidebar, Suspend All visible above the split content, and Quit Jimmy Tweaks in a persistent footer. Status and suspension state must be understandable without opening a disclosure group. A suspended-state banner also offers **Resume All**, which changes the same master preference.
 
-All valid preferences apply immediately; there is no Apply or Save button. Numeric field editing commits on Return, focus exit, or a paired stepper action. Invalid text stays visible with an inline error and does not change the saved value. Disabling a parent control preserves its child values and shows why those controls are unavailable. Turning a feature off ends its active gesture as in §9; other edits are snapshotted for the next gesture.
+All valid preferences apply immediately; there is no global Apply or Save button. HTTP and script definition editors use explicit Save actions. Numeric field editing commits on Return, focus exit, or a paired stepper action. Invalid text stays visible with an inline error and does not change the saved value. Disabling a parent control preserves its child values and shows why those controls are unavailable. Turning a feature off ends its active gesture as in §9; other edits are snapshotted for the next gesture.
 
 ### 4.2 Prominent Status page
 
@@ -151,7 +156,7 @@ Display, in this order:
 - A large overall state summary and the current Suspend All state.
 - This explanatory copy: **“Jimmy Tweaks runs in the background. Closing Settings does not stop enabled features. To change settings, open Jimmy Tweaks again from Applications.”**
 - Window Move & Resize state, configured utility switch, individual resizing/moving states, and any blocking permission or failure.
-- Recurring Requests with its own enable switch, runtime status, and optional schedules.
+- Recurring HTTP with its own enable switch, runtime status, and optional schedules.
 - Permission summary with **Open Permission Assistant** and **Review Permissions** actions.
 - Failed-feature recovery actions, when applicable.
 - **Open Log File** and links to the applicable Settings pages.
@@ -163,7 +168,8 @@ A fully running utility can still have one gesture disabled. Show “Running —
 | Page | Required content |
 | --- | --- |
 | Window Move & Resize | Utility switch; shared Activation Areas section; Resize Windows section; Window Moving section; cursor preference; gesture explanations; current capability state; Reset Window Move & Resize |
-| Recurring Requests | Enable switch; saved requests; HTTP editor; optional schedule; Run Once; real history and response inspector; reset |
+| Recurring HTTP | Enable switch; saved requests; HTTP editor; optional schedule; Run Once; real history and response inspector; reset |
+| Recurring Scripts | Enable switch; saved executables; separate script editor; shell arguments/PWD; optional schedule/timeout; internal or appended output; run history; reset |
 | General | Menu bar icon, suspension, Release-only Launch at Login preference; background/reopen explanation |
 | Visual Effects | Framed Move/Resize and Static sections; gesture effect switches, styles, hints, outline, and animation; persistent screen-wide effect selector with fixed-height configuration area |
 | Permissions | Current permission/capability states; why each is needed; Open System Settings; automatic status checks; app-scoped fresh-install reset with worker removal |
@@ -546,7 +552,7 @@ Schema migrations are small, ordered transformations in the preference store. Pr
 All resets use a native confirmation sheet identifying the exact scope, with Reset and Cancel. Navigation to a reset result never confirms it.
 
 - **Reset Window Move & Resize:** end an active gesture at its accepted frame, restore only `windowResizer.*`, and reconcile eligibility. Preserve master suspension, login intent, assistant state, and logs.
-- **Reset Recurring Requests:** cancel requests, remove definitions/history, and disable the module.
+- **Reset Recurring HTTP:** cancel requests, remove definitions/history, and disable the module.
 - General has no Reset All Preferences action or corresponding search destinations.
 
 Cancel performs no mutation. Apply a reset as one coordinated state change to avoid briefly starting features between individual key changes.
@@ -571,9 +577,9 @@ Sign with Developer ID Application, enable Hardened Runtime, include secure time
 
 Test a quarantined download on a clean user account or Mac, including first launch, installation in Applications, permission grant, silent login launch, reopen, and explicit quit. Test offline opening of the stapled distribution. Manual installation of a newly distributed application version is sufficient for this product scope.
 
-## 13. Recurring Requests
+## 13. Recurring HTTP
 
-The former Reoccurring Scripts preview is replaced by functional HTTP/API requests. No executable scripts are downloaded or launched. The complete behavior, controls, lifecycle, validation, data retention, and HTTP limits are specified in [Recurring Requests](Docs/RecurringRequests.md).
+The former Reoccurring Scripts preview is replaced by functional HTTP/API requests. The HTTP module does not download or launch executable scripts. The complete behavior, controls, lifecycle, validation, data retention, and HTTP limits are specified in [Recurring HTTP](Docs/RecurringRequests.md).
 
 The module starts disabled with no sample requests or fictional history. New requests are Manual Only. Run Once works without a schedule when the module is enabled and Suspend All is off. Optional interval and daily local-time scheduling belongs to the application process; no request worker or background transfer session may outlive Quit. Missed runs are skipped.
 
@@ -704,7 +710,7 @@ The application is ready for delivery only when:
 4. All four anchored resize corners, independent moving, event ownership, replay, termination, and failure paths satisfy the focused tests.
 5. Optional cursors/overlays never intercept input or activate the target.
 6. Defaults, resets, normal logging, logfile opening, retention, and Release-only login preference meet this specification.
-7. Recurring Requests sends configured HTTP requests, supports manual-only operation, and cancels all requests/timers on Quit.
+7. Recurring HTTP sends configured HTTP requests, supports manual-only operation, and cancels all requests/timers on Quit.
 8. The signed and notarized distribution passes installation, clean launch, reopen, login, and offline validation.
 9. Observed target-app compatibility limits and the tested OS/toolchain/reference hardware are recorded with the delivered build.
 
@@ -722,3 +728,19 @@ Before starting feature controllers, retire older app instances with the same bu
 The Service Management `notFound` status is not proof of a previous installation. Do not automatically unregister or register a missing helper at launch. Defer replacement while approval is required, including when consent was revoked. Preserve genuine interrupted-update intent, discard legacy retry flags without an installation record, and still require recovery when a missing/unapproved helper has an unresolved sleep-restoration journal.
 
 Permissions exposes **Reset permissions and uninstall workers**. Its confirmed action stops features and owned actions, restores sleep settings/absorbed icons, removes power/login registrations, resets only this app's TCC permissions, closes logging permanently, removes the app's preference domain, logs, caches, and saved application state, and quits. Keep the app bundle. If worker removal or permission reset fails, report the remaining work and preserve saved preferences for retry. This supersedes the earlier permission-only testing reset; other applications and macOS audit/history records are outside the cleanup boundary.
+
+## 19. Recurring Scripts
+
+Recurring Scripts is an independent activity for local executable scripts/programs with a separate editor, shell-syntax arguments, working directory, configurable shell (default zsh), internal or appended file output, optional timeout, and the existing interval/daily scheduling behavior. Its full contract is in [Recurring Scripts](Docs/RecurringScripts.md). Disabling, suspension, sleep, and session changes pause new runs while active runs may finish. Cancel, Remove, Reset, timeout, and Quit stop commands and their owned process groups; Quit waits for cleanup. External output files are never deleted by reset or fresh-install cleanup.
+
+## 20. Timely Helper
+
+Timely Helper is an Activity for short, sequential schedules. Use a native spreadsheet-style table with tight 26-point rows, zero intercell spacing, horizontal/vertical grid lines, column headers, and borderless editable title/duration cells. Columns hold the activity icon, title, hours:minutes:seconds duration, Notification Sound checkbox, and reorder/removal controls. Durations must be positive whole seconds; accept hours 0–999 and minutes/seconds 0–59. Play starts immediately; never ask for a start clock time or require a schedule name. All rows need a title and valid duration before Play or Save. Place Saved Schedules at the top, with icon-only New, Save, Delete, and Reset buttons to the right of its dropdown; provide tooltips and accessibility labels. Save asks for a nonempty name; named schedules persist locally under `timelyHelper.savedSchedules.v1` in UserDefaults. Saved templates and playback are independent copies. Editor changes require explicit Save; corrupted saved data is preserved until an explicit saved-schedule reset.
+
+Provide 80 original, small code-native cartoon icons with practical domestic, trades, computer, study, health, and recreational subjects, rendered at a nominal 64×64. Clicking a row icon opens a text-searchable popover. Keep a static in-program catalog of titles and aliases. Match whole normalized words/phrases in the activity title, preferring the longest matching phrase with stable ties. Update automatically as the title changes until a manual icon is chosen. Offer a picker action to return to automatic matching.
+
+Run one sequence in the application process using elapsed monotonic time. Automatically advance at each duration boundary; coalesce delayed callbacks to the currently relevant activity rather than producing a storm of expired notifications. Pause/Resume, Skip, and Stop are available in Settings. The J menu contains one live row showing the current activity icon, title, hh:mm:ss remaining time, and an icon-only Skip to next button from left to right. Give the button visible hover/press feedback, activate it only on a real mouse press (never on hover), and give it the tooltip “skip to next” and disable it when there is no active schedule or playback is unavailable. Remove the separate Timely Helper…, Pause Schedule, Skip Activity, and Stop Schedule menu actions. Sleep, user-session departure, and Suspend All freeze remaining time; resume only after all automatic pause reasons clear, retaining a manual pause. Closing Settings does not stop playback. Quit stops all timers and popups. Do not restore active playback on relaunch.
+
+Show a nonactivating custom popup 18 points inside the top-right visible display corner. It contains the completed activity's icon/title, a custom bright-blue right arrow (54×72 points, taller than wide and at least as large as the 48-point activity icons), and the next activity's icon/title/duration. Show a short encouragement line chosen from local pools for study, breaks, general activities, and completion, excluding the previous message; include it in the accessibility announcement. Pair it with a randomly selected 44-point, code-native cartoon companion from 42 smiling object drawings spanning flowers, stars, gems, stones, trees, space objects, weather, fruit, vegetables, and treats. Exclude the previous companion on each new notification and cache the 64-point source drawings. Keep the compact companion/message group centered. Keep it until dismissed or replaced by another transition. Completion shows the finished activity and a completion message. Do not steal focus, delay progression for acknowledgement, or require notification permission. Dismissal affects only the popup. The J status item expands to show rounded-up minutes remaining, seconds during the last minute, and a paused marker when frozen. Its tooltip provides the current task and full countdown. It returns to its usual size after Stop/completion, and hiding it never stops the sequence.
+
+Each activity has a Notification Sound checkbox, off by default, that rings when that activity finishes or is skipped, including the final activity. Keep one shared sound selector and Preview button in a Notifications section above the activity designer. Add a horizontal Notification volume slider with a percentage readout, ranging from 0% (silent) to 100%, defaulting to 100%; persist it under `timelyHelper.notificationSoundVolume.v1` independently of schedules. Preview and activity notifications use the selected volume. Persist the sound name independently under `timelyHelper.notificationSoundName.v1`; default to Glass. Older saved rows without the checkbox field decode as unchecked. For nonzero volume, play sound clips at full gain on the captured output device, temporarily setting controllable output channels to the selected volume and clearing mute. At 0%, skip sound playback and output changes. If hardware volume is unavailable, apply the selected gain in software. Restore the prior channel gains and mute settings after completion, playback failure, replacement, pause, sleep, suspension, Stop, and Quit. Preserve manual changes during the clip and identify devices by UID when restoring after output switches. Report fixed-volume devices and audio failures without stopping the schedule. Preview follows the same selected-volume policy and is unavailable during suspension.

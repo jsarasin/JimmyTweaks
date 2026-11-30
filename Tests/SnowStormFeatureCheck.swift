@@ -73,11 +73,19 @@ import ImageIO
         func query() -> [SnowStormWindow] {
             SnowStormWindowQuery.read(excluding: [], desktopTop: screen.frame.maxY).filter { [a.windowNumber, b.windowNumber].contains(Int($0.id)) }
         }
-        let windows = query()
+        func geometryReady(_ windows: [SnowStormWindow]) -> Bool {
+            windows.count == 2 && windows[0].id == UInt32(b.windowNumber) && windows.allSatisfy {
+                abs($0.frame.maxY - ($0.id == UInt32(a.windowNumber) ? a.frame.maxY : b.frame.maxY)) <= 2
+            }
+        }
+        var windows = query()
+        // Window Server commits initial title-bar geometry asynchronously.
+        let geometryDeadline = Date().addingTimeInterval(1)
+        while !geometryReady(windows) && Date() < geometryDeadline { settle(); windows = query() }
         check(windows.count == 2 && windows[0].id == UInt32(b.windowNumber), "public window metadata preserves front-to-back order")
         check(windows.allSatisfy { abs($0.frame.maxY - ($0.id == UInt32(a.windowNumber) ? a.frame.maxY : b.frame.maxY)) <= 2 }, "Window Server geometry aligns with AppKit within the compositor border inset")
         let controller = SnowStormController(settings: SnowStormSettings(), screens: { [StaticEffectScreen(id: 1, frame: screen.frame)] },
-            cursor: { nil }, automaticTicks: false)
+            cursor: { nil }, query: { _, _ in query() }, automaticTicks: false)
         defer { controller.shutdown() }
         controller.advanceForTesting(dt: 1.0 / 60, windows: windows, cursor: nil)
         for window in windows { controller.simulation.fillDriftForTesting(id: UInt64(window.id), height: 36) }
@@ -92,16 +100,30 @@ import ImageIO
         check(ids.firstIndex(of: b.windowNumber)! < ids.firstIndex(of: field.windowNumber)!, "screen-wide snow falls behind the frontmost window")
         check(ids.firstIndex(of: b.windowNumber)! < ids.firstIndex(of: driftA.windowNumber)! && ids.firstIndex(of: driftA.windowNumber)! < ids.firstIndex(of: a.windowNumber)!, "a front window occludes a back window's snowbank")
         check(ids.firstIndex(of: driftB.windowNumber)! < ids.firstIndex(of: b.windowNumber)!, "each snowbank is immediately above its own window level")
+        func waitForOrder(_ condition: ([Int]) -> Bool) -> Bool {
+            let deadline = Date().addingTimeInterval(1)
+            repeat {
+                let ids = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { $0[kCGWindowNumber as String] as? Int }
+                if condition(ids) { return true }
+                settle()
+            } while Date() < deadline
+            return false
+        }
+        func above(_ upper: Int, _ lower: Int, in ids: [Int]) -> Bool {
+            guard let upperIndex = ids.firstIndex(of: upper), let lowerIndex = ids.firstIndex(of: lower) else { return false }
+            return upperIndex < lowerIndex
+        }
         b.orderFrontRegardless(); settle()
-        controller.advanceForTesting(dt: 1.0 / 30, windows: windows, cursor: nil); settle()
-        let raised = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { $0[kCGWindowNumber as String] as? Int }
-        check(raised.firstIndex(of: driftB.windowNumber)! < raised.firstIndex(of: b.windowNumber)!,
+        // Automatic ticks and click monitors are disabled in this fixture.
+        // Exercise the same deferred re-anchor that a real window click requests.
+        controller.reanchorWindowPanelsForTesting()
+        check(waitForOrder { above(driftB.windowNumber, b.windowNumber, in: $0) },
               "raising the same foreground window keeps its undecorated snowbank above it")
-        a.orderFrontRegardless(); settle()
+        a.orderFrontRegardless()
+        check(waitForOrder { above(a.windowNumber, b.windowNumber, in: $0) }, "the Window Server accepts the fixture focus change")
         controller.advanceForTesting(dt: 1.0 / 60, windows: query(), cursor: nil); settle()
-        let reordered = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { $0[kCGWindowNumber as String] as? Int }
-        check(reordered.firstIndex(of: a.windowNumber)! < reordered.firstIndex(of: field.windowNumber)!, "the snowfall field moves behind the newly frontmost window")
-        check(reordered.firstIndex(of: a.windowNumber)! < reordered.firstIndex(of: driftB.windowNumber)!, "focus-only Z changes move snow behind the newly frontmost window")
+        check(waitForOrder { above(a.windowNumber, field.windowNumber, in: $0) }, "the snowfall field moves behind the newly frontmost window")
+        check(waitForOrder { above(a.windowNumber, driftB.windowNumber, in: $0) }, "focus-only Z changes move snow behind the newly frontmost window")
         a.setFrameOrigin(a.frame.origin.applying(CGAffineTransform(translationX: 36, y: 0))); settle()
         controller.advanceForTesting(dt: 1.0 / 30, windows: query(), cursor: nil)
         check(controller.simulation.erosionMass > 0, "native frame movement releases accumulated snow")

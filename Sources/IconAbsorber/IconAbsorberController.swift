@@ -55,6 +55,8 @@ final class IconAbsorberController {
     private let service = IconAssertionClient()
     private let worker = DispatchQueue(label: "JimmyTweaks.iconAbsorber.accessibility", qos: .userInitiated)
     private let scanItems: () -> StatusItemSnapshot
+    private let capturePictures: ([AbsorbedStatusItem], [AbsorbedStatusItem], @escaping ([String: NSImage]) -> Void) -> Void
+    private var pictureAttempts = Set<String>()
     private let invocationOperations: StatusItemInvocation.Operations
     private let surfaces: () -> [StatusItemAccess.Surface]
     private let now: () -> Date
@@ -78,6 +80,8 @@ final class IconAbsorberController {
     private var maintenance: Timer?
     private var panelVisible = false
     private var sessionActive = true
+    private var sleeping = false
+    private var sessionAvailable: Bool { sessionActive && !sleeping }
     private var intent = ""
     private var lastHidden: Set<String>?
     private var applyRevision: UInt64 = 0
@@ -103,11 +107,13 @@ final class IconAbsorberController {
 
     init(preferences: PreferenceStore, permissions: PermissionCoordinator, logger: FileLogger,
          scanItems: @escaping () -> StatusItemSnapshot = StatusItemAccess.scan,
+         capturePictures: @escaping ([AbsorbedStatusItem], [AbsorbedStatusItem], @escaping ([String: NSImage]) -> Void) -> Void = { StatusItemPictures.capture($0, knownItems: $1, completion: $2) },
          invocationOperations: StatusItemInvocation.Operations = StatusItemInvocation.Operations(),
          surfaces: @escaping () -> [StatusItemAccess.Surface] = StatusItemAccess.surfaces,
          now: @escaping () -> Date = Date.init) {
         self.preferences = preferences; self.permissions = permissions; self.logger = logger
         self.scanItems = scanItems
+        self.capturePictures = capturePictures
         self.invocationOperations = invocationOperations; self.surfaces = surfaces; self.now = now
         service.onFailure = { [weak self] message in self?.fail(message) }
         observations.append(NotificationCenter.default.addObserver(forName: .preferencesChanged, object: preferences, queue: .main) { [weak self] _ in self?.reconcile() })
@@ -117,13 +123,22 @@ final class IconAbsorberController {
             DispatchQueue.main.async { self?.applicationsChanged() }
         }
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            observations.append(workspace.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.sessionActive = false; self?.reconcile(force: true) })
+            observations.append(workspace.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                if name == NSWorkspace.willSleepNotification { self.sleeping = true } else { self.sessionActive = false }
+                self.reconcile(force: true)
+            })
         }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.activeSpaceDidChangeNotification] {
-            observations.append(workspace.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.sessionActive = true; self?.refresh() })
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            observations.append(workspace.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                if name == NSWorkspace.didWakeNotification { self.sleeping = false } else { self.sessionActive = true }
+                self.reconcile(force: true); self.refresh()
+            })
         }
+        observations.append(workspace.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() })
         observations.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.images = [:]; self?.cancelInteraction(); self?.refresh()
+            self?.images = [:]; self?.pictureAttempts = []; self?.cancelInteraction(); self?.refresh()
         })
         reconcile()
     }
@@ -135,7 +150,7 @@ final class IconAbsorberController {
         if stopped { return "Jimmy Tweaks is stopping." }
         if !enabled { return "Enable Icon Absorber to open selected applications from the preview." }
         if preferences.bool(.suspended) { return "Resume All to open applications from the preview." }
-        if !sessionActive { return "Preview controls are paused while this session is inactive." }
+        if !sessionAvailable { return "Preview controls are paused while this session is inactive." }
         if !permissions.accessibility { return "Preview controls need Accessibility access. Review Permissions → \(PermissionEntry.accessibility.title)." }
         if capturing { return "Wait for icon pictures to finish capturing before opening controls." }
         return nil
@@ -143,7 +158,7 @@ final class IconAbsorberController {
     // Opening an original status item does not require a visibility assertion.
     var canInvokeStatusItems: Bool { previewBlockedReason == nil }
     func isAbsorbed(_ bundle: String) -> Bool { service.held && selectedBundles.contains(bundle) && !temporaryAllowed.contains(bundle) }
-    var active: Bool { enabled && !preferences.bool(.suspended) && sessionActive && permissions.accessibility && failure == nil && !stopped }
+    var active: Bool { enabled && !preferences.bool(.suspended) && sessionAvailable && permissions.accessibility && failure == nil && !stopped }
     var applicationListMessage: String? {
         if !permissions.accessibility { return "Allow Jimmy Tweaks using Permissions → \(PermissionEntry.accessibility.title) to discover running menu bar applications." }
         if scanInFlight || !scanned { return "Looking for running applications with menu bar items…" }
@@ -182,6 +197,7 @@ final class IconAbsorberController {
     }
     private func permissionsDidChange() {
         guard !stopped else { return }
+        pictureAttempts = []
         if !permissions.accessibility {
             scanRevision &+= 1; scanWork?.cancel(); scanInFlight = false; scanAgain = false; scanned = false
             items = []; images = [:]; snapshot = StatusItemSnapshot(); itemObservations = []
@@ -196,7 +212,7 @@ final class IconAbsorberController {
     }
     private func reconcile(force: Bool = false) {
         guard !stopped else { return }
-        let signature = "\(enabled)/\(preferences.bool(.suspended))/\(sessionActive)/\(permissions.accessibility)/\(selectedBundles)/\(preferences.bool(.iconAbsorberHiddenPress))"
+        let signature = "\(enabled)/\(preferences.bool(.suspended))/\(sessionAvailable)/\(permissions.accessibility)/\(selectedBundles)/\(preferences.bool(.iconAbsorberHiddenPress))"
         guard force || signature != intent else { return }
         if !enabled { failure = nil }
         if active && !wasActive { scanned = false }
@@ -206,7 +222,7 @@ final class IconAbsorberController {
         if !active {
             service.stop(); stopClockMonitor()
             if !enabled { setState("Disabled", "Selected applications remain saved. All original items are restored.") }
-            else if preferences.bool(.suspended) || !sessionActive { setState("Paused", "All original items are restored while Jimmy Tweaks is suspended or this session is inactive.") }
+            else if preferences.bool(.suspended) || !sessionAvailable { setState("Paused", "All original items are restored while Jimmy Tweaks is suspended or this session is inactive.") }
             else if !permissions.accessibility { setState("Permission Required", "Allow Jimmy Tweaks Accessibility access to discover and invoke original status items.") }
             else { setState("Unavailable", failure ?? "The visibility service is unavailable.") }
         } else if !scanned {
@@ -253,7 +269,7 @@ final class IconAbsorberController {
                 let remembered = self.items.filter { !found.contains($0.id) && running.contains($0.pid) && self.selectedBundles.contains($0.bundle) && self.service.held }
                 self.items = result.items + remembered
                 let ids = Set(self.items.map(\.id)); self.images = self.images.filter { ids.contains($0.key) }
-                self.observeItems(); self.applyVisibility(); self.changed()
+                self.observeItems(); self.refreshMissingPictures(); self.applyVisibility(); self.changed()
                 if self.scanAgain { self.scanAgain = false; self.scheduleScan() }
             }
         }
@@ -428,25 +444,37 @@ final class IconAbsorberController {
         }
     }
     private func stopClockMonitor() { if let clockMonitor { NSEvent.removeMonitor(clockMonitor) }; clockMonitor = nil }
-    func refreshPictures() {
-        guard !capturing, interaction == nil, permissions.accessibility else { return }
-        guard CGPreflightScreenCaptureAccess() else { setState(state, "Review Permissions → \(PermissionEntry.screenRecording.title) to capture the actual status-item pictures. Application icons are used until then."); return }
+    private func refreshMissingPictures() {
+        guard canInvokeStatusItems, interaction == nil, permissions.screenRecording,
+              absorbedItems.contains(where: { images[$0.id] == nil && !pictureAttempts.contains($0.id) }) else { return }
+        refreshPictures(onlyMissing: true)
+    }
+    func refreshPictures(onlyMissing: Bool = false) {
+        guard !stopped, !capturing, interaction == nil, permissions.accessibility, sessionAvailable else { return }
+        guard permissions.screenRecording else { setState(state, "Review Permissions → \(PermissionEntry.screenRecording.title) to capture the actual status-item pictures. Application icons are used until then."); return }
+        // Attempt each discovered icon once; explicit refresh can retry unavailable crops.
+        let targets = Set(absorbedItems.filter { !onlyMissing || (images[$0.id] == nil && !pictureAttempts.contains($0.id)) }.map(\.id))
+        pictureAttempts.formUnion(targets)
         capturing = true; applyRevision &+= 1; service.stop(); lastHidden = nil; changed()
         let revision = interactionRevision
+        let scanItems = self.scanItems
         worker.async { [weak self] in
             Thread.sleep(forTimeInterval: 0.35)
-            let first = StatusItemAccess.scan(); Thread.sleep(forTimeInterval: 0.15); let second = StatusItemAccess.scan()
+            let first = scanItems(); Thread.sleep(forTimeInterval: 0.15); let second = scanItems()
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard !self.stopped, revision == self.interactionRevision else {
                     self.capturing = false; self.applyVisibility(); self.changed(); return
                 }
                 let previous = Dictionary(first.items.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
-                let stable = second.items.filter { previous[$0.id] == $0.frame && $0.frame != nil && self.selectedBundles.contains($0.bundle) }
-                StatusItemPictures.capture(stable, knownItems: second.items + second.systemItems) { [weak self] pictures in
+                let stable = second.items.filter { targets.contains($0.id) && previous[$0.id] == $0.frame && $0.frame != nil && self.selectedBundles.contains($0.bundle) }
+                self.capturePictures(stable, second.items + second.systemItems) { [weak self] pictures in
                     guard let self else { return }; self.capturing = false
                     guard !self.stopped else { return }
-                    self.images.merge(pictures, uniquingKeysWith: { _, new in new }); self.lastHidden = nil; self.applyVisibility(); self.changed()
+                    if revision == self.interactionRevision && self.permissions.screenRecording && self.permissions.accessibility {
+                        self.images.merge(pictures, uniquingKeysWith: { _, new in new })
+                    }
+                    self.lastHidden = nil; self.applyVisibility(); self.changed()
                 }
             }
         }

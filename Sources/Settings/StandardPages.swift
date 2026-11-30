@@ -197,6 +197,6 @@ final class AboutPageController: SettingsPageController {
         let platform = UI.caption("Native Swift and AppKit · macOS 27 or later · Apple silicon"); add(platform, to: card)
         metadata(platform, id: "about.platform", label: "Supported Platform", description: platform.stringValue, keywords: ["macOS", "27", "system", "requirements"])
         add(UI.label("Small window gestures. Native settings. Quiet background operation."), to: card)
-        add(UI.caption("Window resizing and moving run locally with your permission. Recurring Requests sends only the HTTP/API calls you configure, manually or on a schedule. No account, analytics, or telemetry is used."), to: card)
+        add(UI.caption("Window resizing and moving run locally with your permission. Recurring HTTP sends only the HTTP/API calls you configure, manually or on a schedule. Recurring Scripts runs only the local programs you configure. No account, analytics, or telemetry is used."), to: card)
     }
 }

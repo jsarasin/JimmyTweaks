@@ -20,11 +20,12 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
     private var debounce: DispatchWorkItem?
     private var iconAppearance: ModuleIconAppearance?
     private var appearanceTimer: Timer?
+    private var permissionsWarning = false
     // A nil row draws the divider between core settings and activities.
     private let rows: [SettingsPage?] = [
         .general, .permissions, .logging, .about,
         nil,
-        .window, .visualEffects, .iconAbsorber, .shortcuts, .scripts, .awakeSleep
+        .window, .visualEffects, .iconAbsorber, .shortcuts, .scripts, .recurringScripts, .awakeSleep, .timelyHelper
     ]
     override func loadView() {
         view = NSView()
@@ -64,6 +65,12 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
         let next = ModuleIconAppearance.current(appearance: view.effectiveAppearance)
         guard next != iconAppearance else { return }
         iconAppearance = next; table.reloadData()
+    }
+    func setPermissionsWarning(_ warning: Bool) {
+        guard permissionsWarning != warning else { return }
+        permissionsWarning = warning
+        guard isViewLoaded, let row = rows.firstIndex(of: .permissions) else { return }
+        table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
     }
     func select(_ page: SettingsPage) {
         if let row = rows.firstIndex(of: page) {
@@ -121,6 +128,17 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
         let title = UI.label(page.title, size: 13)
         let cell = UI.horizontal([icon, title], spacing: 9)
         cell.setAccessibilityLabel(page.title)
+        if page == .permissions && permissionsWarning {
+            let warning = NSImageView()
+            warning.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Permissions need attention")
+            warning.contentTintColor = .systemOrange
+            warning.widthAnchor.constraint(equalToConstant: 14).isActive = true
+            warning.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            warning.identifier = NSUserInterfaceItemIdentifier("navigation.permissions.warning")
+            cell.addArrangedSubview(warning)
+            cell.toolTip = "Some permissions are missing or unavailable. Open Permissions to review access."
+            cell.setAccessibilityLabel("Permissions — attention required")
+        }
         cell.identifier = NSUserInterfaceItemIdentifier("navigation.\(page.rawValue)"); return cell
     }
 }
@@ -226,7 +244,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             .visualEffects: VisualEffectsPageController(.visualEffects, context: context),
             .iconAbsorber: IconAbsorberPageController(.iconAbsorber, context: context), .scripts: ScriptsPageController(.scripts, context: context),
             .shortcuts: CustomShortcutsPageController(.shortcuts, context: context),
+            .recurringScripts: RecurringScriptsPageController(.recurringScripts, context: context),
             .awakeSleep: AwakeSleepPageController(.awakeSleep, context: context),
+            .timelyHelper: TimelyHelperPageController(.timelyHelper, context: context),
             .logging: LoggingPageController(.logging, context: context), .about: AboutPageController(.about, context: context)]
         for page in SettingsPage.allCases { _ = pages[page]?.view }
     }
@@ -243,7 +263,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         context.confirm = { [weak self] title, detail, completion in self?.confirm(title, detail: detail, completion: completion) }
         context.showMessage = { [weak self] title, detail in self?.message(title, detail: detail) }
         context.refresh = { [weak self] in self?.refreshAll() }
-        for name in [Notification.Name.preferencesChanged, .runtimeChanged, .permissionsChanged, .loggingChanged, .iconAbsorberChanged, .shortcutsChanged, .awakeSleepChanged, .requestsChanged] {
+        for name in [Notification.Name.preferencesChanged, .runtimeChanged, .permissionsChanged, .loggingChanged, .iconAbsorberChanged, .shortcutsChanged, .awakeSleepChanged, .requestsChanged, .scriptsChanged, .timelyHelperChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refreshAll() })
         }
     }
@@ -258,7 +278,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         ] {
             context.catalog.register(ControlMetadata(id: id, label: label, description: description, keywords: ["global", "background", id == "global.suspendAll" ? "pause stop resume master" : ""], section: "Application", destination: SearchDestination(page: .general, controlID: id)))
         }
-        for (scope, page, parent) in [("window", SettingsPage.window, "window.reset"), ("scripts", .scripts, "scripts.reset")] {
+        for (scope, page, parent) in [("window", SettingsPage.window, "window.reset"), ("scripts", .scripts, "scripts.reset"), ("recurringScripts", .recurringScripts, "recurringScripts.reset")] {
             for action in ["confirm", "cancel"] {
                 context.catalog.register(ControlMetadata(id: "reset.\(scope).\(action)", label: action == "confirm" ? "Confirm \(scope.capitalized) Reset" : "Cancel \(scope.capitalized) Reset", description: "Navigate to the reset action. Opening a result never confirms or executes a reset.", keywords: ["reset", "defaults", "cancel"], section: "Preferences", destination: SearchDestination(page: page, controlID: parent)))
             }
@@ -289,11 +309,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func navigate(_ destination: SearchDestination) {
         sidebar.clearSearch(); show(destination.page)
         if let request = destination.requestID { (pages[.scripts] as? ScriptsPageController)?.selectRequest(request) }
+        if let script = destination.scriptID { (pages[.recurringScripts] as? RecurringScriptsPageController)?.selectScript(script) }
         let globals: [String: NSView] = ["global.search": sidebar.search, "global.search.clear": sidebar.search, "global.quit": sidebar.quit]
         if let control = globals[destination.controlID] { window?.makeFirstResponder(control) }
         else { DispatchQueue.main.async { [weak self] in self?.pages[destination.page]?.focus(destination.controlID) } }
     }
     func refreshAll() {
+        sidebar.setPermissionsWarning(!context.permissions.allGranted)
         for page in pages.values { page.refreshValues() }
     }
     private func confirm(_ title: String, detail: String, completion: @escaping () -> Void) {

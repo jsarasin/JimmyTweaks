@@ -24,6 +24,9 @@ final class RuntimeCoordinator: NSObject {
     private var failureDetail = ""
     private var wasEnabled: Bool
     private var sessionActive = true
+    private var sleeping = false
+    private var displaysAsleep = false
+    private var sessionAvailable: Bool { sessionActive && !sleeping && !displaysAsleep }
     private var shutdownCompletion: ((Result<Void, Error>) -> Void)?
     private var shuttingDown = false
     private(set) var state: RuntimeState = .disabled
@@ -57,11 +60,21 @@ final class RuntimeCoordinator: NSObject {
         })
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
-            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.sessionActive = false; self?.reconcile() })
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                if name == NSWorkspace.willSleepNotification { self.sleeping = true }
+                else if name == NSWorkspace.screensDidSleepNotification { self.displaysAsleep = true }
+                else { self.sessionActive = false }
+                self.reconcile()
+            })
         }
         for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.sessionActive = true; self?.permissions.refresh(); self?.reconcile()
+                guard let self else { return }
+                if name == NSWorkspace.didWakeNotification { self.sleeping = false }
+                else if name == NSWorkspace.screensDidWakeNotification { self.displaysAsleep = false }
+                else { self.sessionActive = true }
+                self.permissions.refresh(); self.reconcile()
             })
         }
         observers.append(workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.contextChanged() })
@@ -81,19 +94,19 @@ final class RuntimeCoordinator: NSObject {
     }
     func reconcile() {
         guard !shuttingDown else { return }
-        shortcuts.reconcile(sessionActive: sessionActive)
+        shortcuts.reconcile(sessionActive: sessionAvailable)
         let p = preferences.gesture
         let needsInput = p.anyGesture || p.normalWindowEffectsActive || shortcuts.needsActiveTap
         let blocker: (RuntimeState, String)?
         if preferences.bool(.suspended) { blocker = (.suspended, "Enabled features are paused. Your individual settings are preserved.") }
         else if !needsInput { blocker = (.disabled, !p.enabled ? "Window Move & Resize is switched off." : "Both gestures are switched off.") }
-        else if !sessionActive { blocker = (.paused, "Features resume after this user session becomes active.") }
+        else if !sessionAvailable { blocker = (.paused, "Features resume after this user session becomes active.") }
         else if !permissions.ready { blocker = (.permission, permissions.summary) }
         else if failed { blocker = (.failed, failureDetail) }
         else { blocker = nil }
-        permissions.setBackgroundEligible((p.anyGesture || p.normalWindowEffectsActive || preferences.bool(.shortcutsEnabled)) && !preferences.bool(.suspended) && sessionActive)
+        permissions.setBackgroundEligible((p.anyGesture || p.normalWindowEffectsActive || preferences.bool(.shortcutsEnabled)) && !preferences.bool(.suspended) && sessionAvailable)
         if let blocker = blocker {
-            cancelRetry(); stopEngine(discard: !sessionActive); setState(blocker.0, blocker.1); return
+            cancelRetry(); stopEngine(discard: !sessionAvailable); setState(blocker.0, blocker.1); return
         }
         if let engine = engine {
             engine.update(p)
@@ -124,7 +137,7 @@ final class RuntimeCoordinator: NSObject {
         }
         engine.onFeedback = { [weak self, weak engine] state in
             guard let self = self, let engine = engine, self.engine === engine else { return }
-            if !self.preferences.bool(.suspended) && self.sessionActive && !self.engineStopping {
+            if !self.preferences.bool(.suspended) && self.sessionAvailable && !self.engineStopping {
                 if !self.preferences.bool(.animatedEffects) && (state == nil || state?.dismissing == true) { self.feedback.clear() }
                 else { self.feedback.show(state) }
             }
@@ -132,7 +145,7 @@ final class RuntimeCoordinator: NSObject {
         }
         engine.onOrdinaryFeedback = { [weak self, weak engine] state in
             guard let self = self, let engine = engine, self.engine === engine else { return }
-            if !self.preferences.bool(.suspended) && self.sessionActive && !self.engineStopping &&
+            if !self.preferences.bool(.suspended) && self.sessionAvailable && !self.engineStopping &&
                 self.preferences.gesture.normalWindowEffectsActive {
                 self.feedback.show(state)
             } else { self.feedback.clear() }
@@ -151,7 +164,7 @@ final class RuntimeCoordinator: NSObject {
             self.recovery = ownership
             if self.shuttingDown { self.completeShutdown(); return }
             self.permissions.refresh(notify: false)
-            guard self.permissions.ready, self.sessionActive, (self.preferences.gesture.anyGesture || self.preferences.gesture.normalWindowEffectsActive || self.shortcuts.needsActiveTap), !self.preferences.bool(.suspended) else { self.reconcile(); return }
+            guard self.permissions.ready, self.sessionAvailable, (self.preferences.gesture.anyGesture || self.preferences.gesture.normalWindowEffectsActive || self.shortcuts.needsActiveTap), !self.preferences.bool(.suspended) else { self.reconcile(); return }
             self.lastFailure = Date(); self.logger.log("runtime", "engine.failure", message, severity: "WARN")
             guard let delay = self.budget.nextDelay(now: ProcessInfo.processInfo.systemUptime) else {
                 self.failed = true; self.failureDetail = message + " Automatic retries are exhausted. Choose Retry or review the log."
@@ -189,7 +202,7 @@ final class RuntimeCoordinator: NSObject {
     func shutdown(completion: @escaping (Result<Void, Error>) -> Void) {
         shuttingDown = true; shutdownCompletion = completion; cancelRetry(); stableWork?.cancel(); feedback.clear()
         shortcuts.shutdown()
-        if let engine = engine { engineStopping = true; engine.stop(discardPending: !sessionActive, forceAfter: 0.5) }
+        if let engine = engine { engineStopping = true; engine.stop(discardPending: !sessionAvailable, forceAfter: 0.5) }
         else { completeShutdown() }
     }
     private func completeShutdown() {

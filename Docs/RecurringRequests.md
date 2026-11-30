@@ -1,8 +1,10 @@
-# Recurring Requests
+# Recurring HTTP
 
-Recurring Requests replaces the old Reoccurring Scripts preview in version 0.5.1. It sends HTTP requests; it never downloads or launches executable scripts.
+Recurring HTTP replaces the old Reoccurring Scripts preview in version 0.5.1. It sends HTTP requests; it never downloads or launches executable scripts.
 
-Enable the module, add a request, and configure its HTTP/HTTPS URL, method, headers, and optional JSON or text body. Custom headers support authorization and API keys. Save validates the configuration. **Run Once** saves the current editor and sends one request, whether or not it has a schedule. New requests default to **Manual Only**. A duplicated request has scheduled execution disabled.
+Enable the module, add a request, and configure its HTTP/HTTPS URL, method, headers, and optional body. The body is a single monospace text editor with line numbers; leave it empty for no body. Custom headers support authorization and API keys. Save validates the configuration. **Run Once** saves the current editor and sends one request, whether or not it has a schedule. New requests default to **Manual Only**. A duplicated request has scheduled execution disabled.
+
+Adding, duplicating, or selecting a saved request opens a separate, resizable Request Editor window. **Edit…** reopens the selected request, and Settings search opens editor controls in that window. Save before switching requests; closing and reopening the same request preserves its draft for the current session. Closing the editor leaves schedules running.
 
 ## Schedules and lifecycle
 
@@ -16,7 +18,7 @@ Quit cancels every request and timer and invalidates the app-owned network sessi
 
 ## HTTP behavior
 
-Supported methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS. GET and HEAD omit bodies. JSON is validated before sending. JSON and text content types are supplied automatically unless explicitly set. Header names are case-insensitive; duplicate names and line-break injection are rejected. Transport-owned Host, Content-Length, Transfer-Encoding, and Connection headers cannot be overridden.
+Supported methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS. The body can be edited for any method; GET and HEAD omit it when sending. Nonempty bodies are sent verbatim as UTF-8 without format validation. Valid JSON automatically receives `application/json`; other text receives `text/plain; charset=utf-8`. An explicit Content-Type header overrides detection. Saved requests from the previous format-selector interface retain their body text. Header names are case-insensitive; duplicate names and line-break injection are rejected. Transport-owned Host, Content-Length, Transfer-Encoding, and Connection headers cannot be overridden.
 
 HTTP and HTTPS endpoints can include localhost, IP addresses, and private-network hosts. HTTPS retains native certificate verification; there is no insecure-certificate bypass. The app's ATS exception allows arbitrary user-configured plain HTTP endpoints. Requests have a 60-second overall timeout, no automatic application-level retries, no automatic redirects, no persistent cookies, no credential storage integration, and no HTTP response caching. Use explicit authorization headers when needed.
 
@@ -26,7 +28,7 @@ Definitions and the latest 100 results persist in `~/Library/Application Support
 
 History records the original name, start time, elapsed duration, HTTP status, outcome, bounded response headers, and up to 64 KiB of response body. Capture is streamed and truncation is marked. Text and JSON are selectable plain text; binary responses show their retained byte count. Response content is never rendered as HTML or executed. HTTP 2xx is success; other HTTP statuses, network errors, cancellation, and timeouts remain inspectable.
 
-Request content, names, and response payloads are excluded from Settings search and general diagnostic logs. Clear History removes saved responses. Reset Recurring Requests cancels work, clears definitions/history, and disables the module. Full fresh-install cleanup removes its storage. If stored data is unreadable, scheduling stays disabled until an explicit reset replaces it.
+Request content, names, and response payloads are excluded from Settings search and general diagnostic logs. Clear History removes saved responses. Reset Recurring HTTP cancels work, clears definitions/history, and disables the module. Full fresh-install cleanup removes its storage. If stored data is unreadable, scheduling stays disabled until an explicit reset replaces it.
 
 ## Verification
 

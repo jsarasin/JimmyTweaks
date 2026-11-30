@@ -34,11 +34,12 @@ Move & Resize preserves this module; Reset All also clears its selection.
 Drag selected rows, or use Move Earlier/Later, to reorder applications. Preview
 icons retain relative native item widths and scroll horizontally if necessary.
 Left-click and right-click invoke the original application. Actual status-item
-pictures are optional: Refresh Icon Pictures requires existing Screen Recording
-permission, temporarily restores selected items, then captures only the
+pictures are optional: missing pictures are captured automatically with existing
+Screen Recording permission. Capture temporarily restores selected items, then captures only the
 MenuBarAgent window using ScreenCaptureKit. It rejects unstable, overlapping, or
 empty crops, caches the images only in memory, and reapplies the selection.
-Pictures are refreshed explicitly rather than continuously recording the bar.
+Each discovered icon is attempted once; Refresh Icon Pictures can retry missing
+pictures or update cached ones. The bar is not continuously recorded.
 Without pictures, recognizable application icons are used and labeled as such.
 
 ## Isolation and lifecycle
@@ -80,10 +81,11 @@ sign the helper; distribution re-signs it before signing the enclosing app.
 ## Original controls and positioning
 
 The J menu bar icon's menu lists selected, available status items under **Absorbed
-Icons** while Icon Absorber is enabled. Each row shows the application name and
-its captured status icon, falling back to the application icon when no picture
-is available. Use **Refresh Icon Pictures** in Settings to capture original icons
-with the existing optional Screen Recording access. Applications with multiple
+Icons** while Icon Absorber is enabled, below **Settings…**, which always comes
+first. Each row shows its captured status icon to the left of the application
+name, falling back to the application icon when no picture is available. Missing
+original icons are captured automatically with existing optional Screen Recording
+access. **Refresh Icon Pictures** in Settings can retry or update them. Applications with multiple
 status items get separate labeled or numbered rows, in the saved application
 order. The list refreshes whenever the menu opens. Choosing a row opens the
 application's original controls after the J menu closes, using the same temporary

@@ -12,9 +12,7 @@ final class AwakeSleepMenu: NSObject {
     private let status = NSMenuItem(title: "No active session", action: nil, keyEquivalent: "")
     private let error = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let cancel = NSMenuItem(title: "Cancel Session", action: nil, keyEquivalent: "")
-    private let sleep = NSMenuItem(title: "Stop & Sleep Now", action: nil, keyEquivalent: "")
     private let display = NSMenuItem(title: "Keep Display Awake", action: nil, keyEquivalent: "")
-    private let support = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var choices: [NSMenuItem] = []
     private var observation: NSObjectProtocol?
     init(controller: AwakeSleepController) {
@@ -23,6 +21,7 @@ final class AwakeSleepMenu: NSObject {
         observation = NotificationCenter.default.addObserver(forName: .awakeSleepChanged, object: controller, queue: .main) { [weak self] _ in self?.refresh() }
     }
     func append(to menu: NSMenu) {
+        choices.removeAll()
         menu.addItem(NSMenuItem.sectionHeader(title: "Awake & Sleep")); menu.addItem(status); menu.addItem(error)
         for action in PowerAction.allCases {
             let parent = NSMenuItem(title: action.title, action: nil, keyEquivalent: ""), child = NSMenu()
@@ -34,8 +33,6 @@ final class AwakeSleepMenu: NSObject {
         }
         display.target = self; display.action = #selector(toggleDisplay); menu.addItem(display)
         cancel.target = self; cancel.action = #selector(cancelSession); menu.addItem(cancel)
-        sleep.target = self; sleep.action = #selector(sleepNow); menu.addItem(sleep)
-        support.target = self; support.action = #selector(configureHelper); menu.addItem(support)
         menu.addItem(.separator()); refresh()
     }
     private func addChoice(_ title: String, choice: PowerMenuChoice, to menu: NSMenu) {
@@ -54,9 +51,6 @@ final class AwakeSleepMenu: NSObject {
         }
         display.state = controller.preferences.bool(.keepDisplayAwake) ? .on : .off
         cancel.isEnabled = controller.session != nil || controller.transitioning
-        sleep.isEnabled = controller.powerActionsAllowed && !controller.transitioning
-        support.title = controller.helperSetupFailed ? "Closed-Lid Helper Unavailable" : controller.helperAvailable ? "Closed-Lid Helper Approved" : controller.helperNeedsApproval ? "Open Login Items…" : !controller.powerActionsAllowed ? "Sleep Restoration Pending" : "Set Up Closed-Lid Helper…"
-        support.isEnabled = controller.canConfigureHelper
     }
     @objc private func start(_ item: NSMenuItem) {
         guard let choice = item.representedObject as? PowerMenuChoice else { return }
@@ -65,7 +59,5 @@ final class AwakeSleepMenu: NSObject {
     }
     @objc private func toggleDisplay() { controller.preferences.set(!controller.preferences.bool(.keepDisplayAwake), for: .keepDisplayAwake) }
     @objc private func cancelSession() { controller.cancel() }
-    @objc private func sleepNow() { controller.sleepNow() }
-    @objc private func configureHelper() { controller.configureHelper() }
     deinit { if let observation { NotificationCenter.default.removeObserver(observation) } }
 }

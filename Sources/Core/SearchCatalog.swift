@@ -1,16 +1,18 @@
 import Foundation
 
 enum SettingsPage: String, CaseIterable {
-    case general, permissions, window, visualEffects, iconAbsorber, shortcuts, scripts, awakeSleep, logging, about
+    case general, permissions, window, visualEffects, iconAbsorber, shortcuts, scripts, recurringScripts, awakeSleep, timelyHelper, logging, about
     var title: String {
         switch self {
+        case .timelyHelper: return "Timely Helper"
         case .awakeSleep: return "Awake & Sleep"
         case .permissions: return "Permissions"
         case .shortcuts: return "Custom Shortcuts"
         case .window: return "Window Move & Resize"
         case .visualEffects: return "Visual Effects"
         case .iconAbsorber: return "Icon Absorber"
-        case .scripts: return "Recurring Requests"
+        case .scripts: return "Recurring HTTP"
+        case .recurringScripts: return "Recurring Scripts"
         case .general: return "General"
         case .logging: return "Logging"
         case .about: return "About"
@@ -18,13 +20,15 @@ enum SettingsPage: String, CaseIterable {
     }
     var symbol: String {
         switch self {
+        case .timelyHelper: return "timer"
         case .awakeSleep: return "moon.zzz"
         case .permissions: return "lock.shield"
         case .shortcuts: return "keyboard"
         case .window: return "arrow.up.left.and.arrow.down.right"
         case .visualEffects: return "sparkles"
         case .iconAbsorber: return "menubar.rectangle"
-        case .scripts: return "terminal"
+        case .scripts: return "network"
+        case .recurringScripts: return "terminal"
         case .general: return "gearshape"
         case .logging: return "doc.plaintext"
         case .about: return "info.circle"
@@ -48,6 +52,7 @@ struct SearchDestination {
     var page: SettingsPage
     var controlID: String
     var requestID: UUID? = nil
+    var scriptID: UUID? = nil
 }
 struct ControlMetadata {
     let id: String
