@@ -13,7 +13,7 @@ private final class DetailHost: NSViewController {
 private final class SidebarController: NSViewController, NSTableViewDelegate, NSTableViewDataSource, NSSearchFieldDelegate {
     let search = NSSearchField()
     let table = NSTableView()
-    let quit = ActionButton("Quit Jimmy Tweaks") { NSApp.terminate(nil) }
+    let quit = ActionButton("Quit JTweakz") { NSApp.terminate(nil) }
     var onNavigate: ((SettingsPage) -> Void)?
     var onQuery: ((String) -> Void)?
     var onSearchCommand: ((String) -> Void)?
@@ -23,7 +23,7 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
     private var permissionsWarning = false
     // A nil row draws the divider between core settings and activities.
     private let rows: [SettingsPage?] = [
-        .general, .permissions, .logging, .about,
+        .general, .mishmash, .permissions, .logging, .about,
         nil,
         .window, .visualEffects, .iconAbsorber, .shortcuts, .scripts, .recurringScripts, .awakeSleep, .timelyHelper
     ]
@@ -31,6 +31,10 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
         view = NSView()
         let material = NSVisualEffectView(); material.material = .sidebar; material.blendingMode = .behindWindow; UI.pin(material, in: view)
         let content = UI.vertical([], spacing: 14); UI.pin(content, in: view, inset: 14)
+        let brand = BrandLockup()
+        content.addArrangedSubview(brand)
+        brand.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        brand.heightAnchor.constraint(equalToConstant: 66).isActive = true
         search.placeholderString = "Search"; search.delegate = self
         search.controlSize = .large; search.font = .systemFont(ofSize: 14)
         search.heightAnchor.constraint(equalToConstant: 30).isActive = true
@@ -48,8 +52,6 @@ private final class SidebarController: NSViewController, NSTableViewDelegate, NS
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
         quit.setContentHuggingPriority(.defaultLow, for: .horizontal)
         content.addArrangedSubview(quit); quit.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-        let footer = UI.caption("Jimmy Tweaks · Background Agent"); content.addArrangedSubview(footer)
-        footer.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         select(.general)
         refreshIcons()
     }
@@ -220,7 +222,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.context = context
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init(window: window)
-        window.title = "Jimmy Tweaks"; window.subtitle = "Settings"; window.isReleasedWhenClosed = false
+        window.title = "JTweakz"; window.subtitle = "The little tweak lab"; window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 780, height: 560); window.delegate = self
         window.contentViewController = split
         let side = NSSplitViewItem(sidebarWithViewController: sidebar); side.minimumThickness = 218; side.maximumThickness = 275; side.canCollapse = false
@@ -241,6 +243,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     private func buildPages() {
         pages = [.permissions: PermissionsPageController(.permissions, context: context), .general: GeneralPageController(.general, context: context), .window: WindowPageController(.window, context: context),
+            .mishmash: MishmashPageController(.mishmash, context: context),
             .visualEffects: VisualEffectsPageController(.visualEffects, context: context),
             .iconAbsorber: IconAbsorberPageController(.iconAbsorber, context: context), .scripts: ScriptsPageController(.scripts, context: context),
             .shortcuts: CustomShortcutsPageController(.shortcuts, context: context),
@@ -263,7 +266,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         context.confirm = { [weak self] title, detail, completion in self?.confirm(title, detail: detail, completion: completion) }
         context.showMessage = { [weak self] title, detail in self?.message(title, detail: detail) }
         context.refresh = { [weak self] in self?.refreshAll() }
-        for name in [Notification.Name.preferencesChanged, .runtimeChanged, .permissionsChanged, .loggingChanged, .iconAbsorberChanged, .shortcutsChanged, .awakeSleepChanged, .requestsChanged, .scriptsChanged, .timelyHelperChanged] {
+        for name in [Notification.Name.preferencesChanged, .menuBarContentsChanged, .runtimeChanged, .permissionsChanged, .loggingChanged, .iconAbsorberChanged, .shortcutsChanged, .awakeSleepChanged, .requestsChanged, .scriptsChanged, .timelyHelperChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refreshAll() })
         }
     }
@@ -274,7 +277,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         for (id, label, description) in [
             ("global.search", "Search Settings", "Find controls by feature, description, gesture, and keyword."),
             ("global.search.clear", "Clear Search", "Clear the query and restore the preceding Settings page."),
-            ("global.quit", "Quit Jimmy Tweaks", "Stop the background application explicitly. Closing Settings does not quit it.")
+            ("global.quit", "Quit JTweakz", "Stop the background application explicitly. Closing Settings does not quit it.")
         ] {
             context.catalog.register(ControlMetadata(id: id, label: label, description: description, keywords: ["global", "background", id == "global.suspendAll" ? "pause stop resume master" : ""], section: "Application", destination: SearchDestination(page: .general, controlID: id)))
         }

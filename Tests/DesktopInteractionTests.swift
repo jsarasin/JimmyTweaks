@@ -71,17 +71,17 @@ enum DesktopInteractionTests {
         check(scroll.change(delta: 6, precise: true, inverted: false, momentum: false) == nil, "fine scrolling accumulates before changing volume")
         check(scroll.change(delta: 6, precise: true, inverted: false, momentum: false) == 0.04, "fine scrolling crosses a predictable adjustment threshold")
         check(scroll.change(delta: 100, precise: true, inverted: false, momentum: true) == nil, "trackpad momentum never continues volume changes")
-        let overlay = StatusAudioView(frame: CGRect(x: 0, y: 0, width: 24, height: 24))
-        var enabled = true; overlay.enabled = { enabled }
-        check(overlay.captures(type: .scrollWheel, button: 0) && overlay.captures(type: .otherMouseDown, button: 2), "enabled status overlay captures wheel and middle button")
-        check(!overlay.captures(type: .leftMouseDown, button: 0) && !overlay.captures(type: .rightMouseUp, button: 1) && !overlay.captures(type: .otherMouseDown, button: 3), "normal menu clicks and additional buttons pass through")
+        let input = StatusAudioInput()
+        var enabled = true; input.enabled = { enabled }
+        check(input.captures(type: .scrollWheel, button: 0) && input.captures(type: .otherMouseDown, button: 2), "enabled status input captures wheel and middle button")
+        check(!input.captures(type: .leftMouseDown, button: 0) && !input.captures(type: .rightMouseUp, button: 1) && !input.captures(type: .otherMouseDown, button: 3), "normal menu clicks and additional buttons pass through")
         var delta: Float32?
-        overlay.adjust = { delta = $0 }
+        input.adjust = { delta = $0 }
         let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)!
-        overlay.scrollWheel(with: NSEvent(cgEvent: wheel)!)
-        check(delta != nil, "a real AppKit scroll event reaches the overlay action")
+        input.handle(NSEvent(cgEvent: wheel)!, inside: true)
+        check(delta != nil, "a real AppKit scroll event reaches the audio action")
         enabled = false
-        check(!overlay.captures(type: .scrollWheel, button: 0) && !overlay.captures(type: .otherMouseDown, button: 2), "disabled audio controls do not intercept input")
+        check(!input.captures(type: .scrollWheel, button: 0) && !input.captures(type: .otherMouseDown, button: 2), "disabled audio controls do not intercept input")
         let pref = PreferenceStore(defaults: MemoryDefaults())
         check(!pref.bool(.menuBarAudio), "audio control defaults off")
 
@@ -137,7 +137,7 @@ enum DesktopInteractionTests {
         let initial = AccessibilityWindows.screenFrame(own)
         let pointer = CGPoint(x: initial.midX, y: initial.midY)
         moving = resolve(pointer, .left)!
-        check(moving.usesNativeWindow && moving.seed.kind == .move, "Jimmy Tweaks' own window is an eligible move target")
+        check(moving.usesNativeWindow && moving.seed.kind == .move, "JTweakz' own window is an eligible move target")
         let accepted = try apply(moving, CGPoint(x: pointer.x + 31, y: pointer.y + 24)).get()
         check(abs(accepted.minX - initial.minX - 31) < 0.01 && abs(accepted.minY - initial.minY - 24) < 0.01, "own-window movement preserves the original pointer offset: initial=\(initial), accepted=\(accepted), seed=\(moving.seed), native=\(own.frame)")
         for corner in WindowCorner.allCases {

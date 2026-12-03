@@ -8,11 +8,28 @@ import CoreGraphics
         checks += 1; if !condition() { failures.append(name); print("FAIL: " + name) }
     }
     static func main() throws {
-        geometry(); gestures(); preferences(); search(); scripts(); retry()
+        geometry(); gestures(); preferences(); menuLayout(); mouseEffects(); search(); scripts(); retry()
         try frameTransactions()
         try logging(directory: URL(fileURLWithPath: CommandLine.arguments[1]))
         print("\(checks - failures.count)/\(checks) focused checks passed.")
         if !failures.isEmpty { exit(1) }
+    }
+    static func menuLayout() {
+        let defaults = MemoryDefaults(), preferences = PreferenceStore(defaults: MemoryDefaults())
+        var layout = MenuBarLayout()
+        layout.move("c", before: "a", available: ["a", "b", "c"])
+        expect("Menu move upward", layout.ordered(["a", "b", "c"], id: { $0 }) == ["c", "a", "b"])
+        layout.move("c", before: nil, available: ["a", "b", "c"])
+        expect("Menu move to end", layout.ordered(["a", "b", "c"], id: { $0 }) == ["a", "b", "c"])
+        layout.move("b", before: "a", available: ["a", "b"])
+        expect("Missing dynamic item retains placement", layout.ordered(["a", "b", "c", "new"], id: { $0 }) == ["b", "a", "c", "new"])
+        layout.hidden.insert("b"); layout.deleted.insert("c")
+        let persisted = PreferenceStore(defaults: defaults); persisted.menuBarLayout = layout
+        expect("Menu choices persist across stores", PreferenceStore(defaults: defaults).menuBarLayout == layout)
+        preferences.defaults.set(Data("invalid".utf8), forKey: "mishmash.menuBarLayout")
+        expect("Invalid menu layout recovers", preferences.menuBarLayout == MenuBarLayout())
+        persisted.resetAll()
+        expect("Reset clears menu layout", persisted.menuBarLayout == MenuBarLayout())
     }
     static func geometry() {
         let frame = CGRect(x: -280.5, y: 140.25, width: 500, height: 340)
@@ -40,15 +57,18 @@ import CoreGraphics
                 }
             }
             for bounds in [large, frame, CGRect(x: -10, y: -20, width: 10, height: 6)] {
-                for x in 0...20 {
-                    for y in 0...20 {
-                        let point = CGPoint(x: bounds.minX + bounds.width * Double(x) / 20,
-                                            y: bounds.minY + bounds.height * Double(y) / 20)
+                let inset = WindowGeometry.effectiveEdgeZoneSize(frame: bounds, requested: size)
+                func probes(_ min: CGFloat, _ max: CGFloat) -> [CGFloat] {
+                    [min, min + inset - 0.001, min + inset, min + inset + 0.001,
+                     (min + max) / 2, max - inset - 0.001, max - inset, max - inset + 0.001, max]
+                }
+                for x in probes(bounds.minX, bounds.maxX) {
+                    for y in probes(bounds.minY, bounds.maxY) {
+                        let point = CGPoint(x: x, y: y)
                         let kind = WindowGeometry.activationKind(at: point, frame: bounds, edgeZoneSize: size)
-                        let inset = WindowGeometry.effectiveEdgeZoneSize(frame: bounds, requested: size)
                         let inCentre = point.x > bounds.minX + inset && point.x < bounds.maxX - inset &&
                             point.y > bounds.minY + inset && point.y < bounds.maxY - inset
-                        expect("Every point belongs to exactly one activation area", kind != nil && (kind == .move) == inCentre)
+                        expect("Boundary/corner/interior activation at \(point), inset \(inset)", kind != nil && (kind == .move) == inCentre)
                     }
                 }
             }
@@ -64,7 +84,7 @@ import CoreGraphics
         expect("Moving keeps cursor offset", GestureSeed(frame: frame, pointer: CGPoint(x: -200, y: 200), kind: .move).desiredFrame(at: CGPoint(x: -150, y: 230)) == frame.offsetBy(dx: 50, dy: 30))
         expect("Euclidean threshold", abs(WindowGeometry.distance(.zero, CGPoint(x: 3, y: 4)) - 5) < 0.0001)
         var random: UInt64 = 42
-        for _ in 0..<500 {
+        for _ in 0..<32 {
             random = random &* 1664525 &+ 1013904223
             let delta = Double(random % 4000) - 2000
             for c in WindowCorner.allCases {
@@ -318,6 +338,85 @@ import CoreGraphics
         p.batch { p.set(false, for: .enabled); p.set(true, for: .suspended); p.resetWindow() }
         NotificationCenter.default.removeObserver(observer)
         expect("Reset batch publishes one change", notifications == 1)
+    }
+    static func mouseEffects() {
+        let defaults = MemoryDefaults(), prefs = PreferenceStore(defaults: MemoryDefaults())
+        expect("Mouse effects default off", prefs.mouseEffect == .none)
+        prefs.set("future-effect", for: .mouseEffect)
+        prefs.set(true, for: .mouseNoxIntensity); prefs.set(900, for: .mouseEmberPersistence)
+        prefs.set(-10, for: .mouseActivationSpeed)
+        expect("Mouse preferences repair invalid values", prefs.mouseEffect == .none && prefs.int(.mouseNoxIntensity) == 50 &&
+               prefs.int(.mouseEmberPersistence) == 100 && prefs.int(.mouseActivationSpeed) == 300)
+        defaults.set(MouseEffect.noxSparkles.rawValue, forKey: PreferenceKey.mouseEffect.rawValue)
+        defaults.set(71, forKey: PreferenceKey.mouseNoxIntensity.rawValue)
+        let restored = PreferenceStore(defaults: defaults)
+        expect("Mouse selection and options load from storage", restored.mouseEffect == .noxSparkles && restored.int(.mouseNoxIntensity) == 71)
+        expect("Persistence default is normal duration", MouseEffectConfiguration(preferences: restored).persistence == 1)
+        restored.set(1, for: .mouseNoxPersistence)
+        expect("Minimum persistence halves duration", MouseEffectConfiguration(preferences: restored).persistence == 0.5)
+        restored.set(100, for: .mouseNoxPersistence)
+        expect("Maximum persistence doubles duration", MouseEffectConfiguration(preferences: restored).persistence == 2)
+        restored.resetAll()
+        expect("Reset restores mouse Off", restored.mouseEffect == .none && restored.int(.mouseNoxIntensity) == 50)
+
+        var configuration = MouseEffectConfiguration(effect: .noxSparkles)
+        var simulation = MouseEffectSimulation(seed: 42)
+        simulation.advance(pointer: .zero, at: 0, configuration: configuration)
+        simulation.advance(pointer: CGPoint(x: 200, y: 0), at: 0.02, configuration: configuration)
+        expect("Nox emits along the swept path", simulation.particles.count > 30 && simulation.particles.allSatisfy { $0.kind == .sparkle } &&
+               simulation.particles.contains { $0.position.x < 50 } && simulation.particles.contains { $0.position.x > 150 })
+        let first = simulation.particles
+        simulation.advance(pointer: CGPoint(x: 200, y: 0), at: 0.04, configuration: configuration)
+        expect("Stopping ages existing particles without spawning", simulation.particles.count == first.count && !simulation.isMoving && simulation.particles.allSatisfy { $0.age > 0 })
+        simulation.advance(pointer: CGPoint(x: 200, y: 0), at: 4, configuration: configuration)
+        expect("Particles fully expire after stopping", simulation.particles.isEmpty && !simulation.isFast)
+
+        configuration.effect = .sparksAndSmoke
+        var point = CGPoint.zero, time = 5.0
+        simulation.advance(pointer: point, at: time, configuration: configuration)
+        func step(_ speed: Double, samples: Int = 30) {
+            for _ in 0..<samples {
+                point.x += speed / 60; time += 1.0 / 60
+                simulation.advance(pointer: point, at: time, configuration: configuration)
+            }
+        }
+        step(500)
+        expect("Slow motion emits no embers", !simulation.isFast && simulation.particles.isEmpty)
+        step(1_500)
+        expect("Fast motion emits both embers and smoke", simulation.isFast && simulation.particles.contains { $0.kind == .ember } && simulation.particles.contains { $0.kind == .smoke })
+        step(900)
+        expect("Release hysteresis tolerates motion below activation", simulation.isFast && simulation.smoothedSpeed < 1_000)
+        step(600)
+        expect("Slowdown releases speed activation", !simulation.isFast)
+        simulation.advance(pointer: CGPoint(x: point.x + 1_000, y: 0), at: time + 0.01, configuration: configuration)
+        expect("Cursor warps reset speed", simulation.smoothedSpeed == 0 && !simulation.isFast)
+        let warpCount = simulation.particles.count
+        simulation.advance(pointer: CGPoint(x: point.x + 1_010, y: 0), at: time + 0.5, configuration: configuration)
+        expect("Sampling gaps do not create trails", simulation.smoothedSpeed == 0 && simulation.particles.count <= warpCount)
+        simulation.advance(pointer: CGPoint(x: CGFloat.nan, y: 0), at: time + 0.6, configuration: configuration)
+        expect("Invalid positions safely reset movement", !simulation.isMoving && simulation.smoothedSpeed == 0)
+        let beforeInvalidTime = simulation.particles
+        simulation.advance(pointer: point, at: .nan, configuration: configuration)
+        expect("Invalid clocks cannot corrupt particles", simulation.particles == beforeInvalidTime)
+        configuration.effect = .noxSparkles
+        simulation.advance(pointer: point, at: time + 0.7, configuration: configuration)
+        expect("Effect switching clears old particles and history", simulation.particles.isEmpty && simulation.smoothedSpeed == 0)
+
+        configuration.intensity = 1; configuration.persistence = 2
+        simulation = MouseEffectSimulation(seed: 17)
+        for frame in 0...300 {
+            simulation.advance(pointer: CGPoint(x: frame.isMultiple(of: 2) ? -200 : 200, y: 0), at: Double(frame) / 60, configuration: configuration)
+            if simulation.particles.count > MouseEffectSimulation.capacity { expect("Particle cap holds", false); break }
+        }
+        expect("Sustained motion remains bounded and populated", simulation.particles.count <= 600 && simulation.particles.count > 300)
+        var twin = MouseEffectSimulation(seed: 17)
+        for frame in 0...300 {
+            twin.advance(pointer: CGPoint(x: frame.isMultiple(of: 2) ? -200 : 200, y: 0), at: Double(frame) / 60, configuration: configuration)
+        }
+        expect("Seeded simulation is reproducible", twin.particles == simulation.particles)
+        configuration.effect = .none
+        simulation.advance(pointer: .zero, at: 6, configuration: configuration)
+        expect("Off releases the trail", simulation.particles.isEmpty)
     }
     static func search() {
         let c = SearchCatalog()

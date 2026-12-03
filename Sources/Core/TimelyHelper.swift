@@ -118,13 +118,41 @@ enum TimelyIcons {
 
 enum TimelyDuration {
     static let maximum = 999 * 3600 + 59 * 60 + 59
+    private static let unitPattern = try! NSRegularExpression(pattern: "([0-9]+(?:\\.[0-9]+)?)[ \\t]*([hms])")
     static func parse(_ text: String) -> Int? {
-        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
-              let hours = Int(parts[0]), let minutes = Int(parts[1]), let seconds = Int(parts[2]),
-              (0...999).contains(hours), (0...59).contains(minutes), (0...59).contains(seconds) else { return nil }
-        let total = hours * 3600 + minutes * 60 + seconds
-        return total > 0 ? total : nil
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if input.contains(":") {
+            let parts = input.split(separator: ":", omittingEmptySubsequences: false)
+            guard (2...3).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
+                  let hours = Int(parts[0]), let minutes = Int(parts[1]),
+                  let seconds = parts.count == 3 ? Int(parts[2]) : 0,
+                  (0...999).contains(hours), (0...59).contains(minutes), (0...59).contains(seconds) else { return nil }
+            let total = hours * 3600 + minutes * 60 + seconds
+            return total > 0 ? total : nil
+        }
+        let source = input as NSString
+        let matches = unitPattern.matches(in: input, range: NSRange(location: 0, length: source.length))
+        guard !matches.isEmpty else { return nil }
+        var end = 0, previousUnit = 3601
+        var total = Decimal(0)
+        for match in matches {
+            let separator = source.substring(with: NSRange(location: end, length: match.range.location - end)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard separator.isEmpty || (end > 0 && separator == ","),
+                  let amount = Decimal(string: source.substring(with: match.range(at: 1)), locale: Locale(identifier: "en_US_POSIX")) else { return nil }
+            let unit: Int
+            switch source.substring(with: match.range(at: 2)) {
+            case "h": unit = 3600
+            case "m": unit = 60
+            default: unit = 1
+            }
+            guard unit < previousUnit else { return nil }
+            total += amount * Decimal(unit)
+            guard !total.isNaN, total <= Decimal(maximum) else { return nil }
+            previousUnit = unit; end = NSMaxRange(match.range)
+        }
+        guard end == source.length, total >= 1 else { return nil }
+        let seconds = NSDecimalNumber(decimal: total).intValue
+        return Decimal(seconds) == total ? seconds : nil
     }
     static func text(_ seconds: Int) -> String {
         let value = max(0, min(maximum, seconds))
@@ -185,11 +213,23 @@ struct TimelyError: LocalizedError {
 
 /// An elapsed-time sequence; sleeping and suspension are explicitly excluded by the owner.
 struct TimelyRun {
+    struct Continuation {
+        let index: Int
+        let remaining: TimeInterval
+    }
     let schedule: TimelySchedule
     private(set) var index = 0
     private(set) var remaining: TimeInterval
     private var lastTime: TimeInterval
     private(set) var paused = false
+    private(set) var continuation: Continuation?
+    private(set) var totalSnoozedSeconds: TimeInterval = 0
+    private(set) var totalPausedSeconds: TimeInterval = 0
+    private var snoozedActivityID: UUID?
+    private var activitySnoozedSeconds: TimeInterval = 0
+    func snoozedSeconds(for activity: TimelyStep) -> TimeInterval {
+        snoozedActivityID == activity.id ? activitySnoozedSeconds : 0
+    }
     var finished: Bool { index >= schedule.steps.count }
     var current: TimelyStep? { finished ? nil : schedule.steps[index] }
     init(schedule: TimelySchedule, now: TimeInterval) {
@@ -198,8 +238,14 @@ struct TimelyRun {
     /// Returns at most one transition: delayed ticks coalesce to the currently relevant task.
     mutating func advance(at now: TimeInterval) -> (TimelyStep, TimelyStep?)? {
         let elapsed = max(0, now - lastTime); lastTime = now
-        guard !paused, let previous = current else { return nil }
+        if paused { totalPausedSeconds += elapsed; return nil }
+        guard let previous = current else { return nil }
+        if continuation != nil { recordSnooze(min(elapsed, max(0, remaining))) }
         remaining -= elapsed
+        if remaining <= 0, let continuation {
+            index = continuation.index; remaining += continuation.remaining
+            self.continuation = nil
+        }
         while remaining <= 0 && !finished {
             index += 1
             if let next = current { remaining += Double(next.seconds) }
@@ -207,10 +253,84 @@ struct TimelyRun {
         if finished { remaining = 0 }
         return previous.id != current?.id ? (previous, current) : nil
     }
-    mutating func setPaused(_ value: Bool, at now: TimeInterval) { paused = value; lastTime = now }
+    mutating func setPaused(_ value: Bool, at now: TimeInterval) {
+        if paused { totalPausedSeconds += max(0, now - lastTime) }
+        paused = value; lastTime = now
+    }
+    private mutating func recordSnooze(_ seconds: TimeInterval) {
+        totalSnoozedSeconds += seconds; activitySnoozedSeconds += seconds
+    }
+    /// Hold the finished activity for extra time without changing any activity durations.
+    /// Keep the continuation's progress, including coalesced or partially elapsed activities.
+    @discardableResult mutating func snooze(previous: TimelyStep, seconds: Int, at now: TimeInterval) -> Bool {
+        guard seconds > 0, continuation == nil,
+              let previousIndex = schedule.steps.firstIndex(where: { $0.id == previous.id }), previousIndex < index else { return false }
+        if snoozedActivityID != previous.id { snoozedActivityID = previous.id; activitySnoozedSeconds = 0 }
+        continuation = Continuation(index: index, remaining: remaining)
+        index = previousIndex; remaining = Double(seconds); lastTime = now
+        return true
+    }
     mutating func skip(at now: TimeInterval) -> (TimelyStep, TimelyStep?)? {
         guard let previous = current else { return nil }
-        index += 1; remaining = Double(current?.seconds ?? 0); lastTime = now
+        let elapsed = max(0, now - lastTime)
+        if paused { totalPausedSeconds += elapsed }
+        else if continuation != nil { recordSnooze(min(elapsed, max(0, remaining))) }
+        if let continuation {
+            index = continuation.index; remaining = continuation.remaining; self.continuation = nil
+        } else {
+            index += 1; remaining = Double(current?.seconds ?? 0)
+        }
+        lastTime = now
         return (previous, current)
+    }
+}
+
+/// Wall-clock estimates derived from the elapsed-time run, never used to drive playback.
+struct TimelyTimeline {
+    enum Phase { case past, current, upcoming }
+    struct Activity {
+        let step: TimelyStep
+        let phase: Phase
+        let startsAt: Date?
+        let endsAt: Date?
+    }
+    let activities: [Activity]
+    let completion: Date?
+    let paused: Bool
+
+    init(run: TimelyRun, at date: Date) {
+        paused = run.paused
+        var nextStart = date
+        activities = run.schedule.steps.enumerated().map { index, step in
+            guard index >= run.index,
+                  !(index > run.index && index < (run.continuation?.index ?? run.index)) else {
+                return Activity(step: step, phase: .past, startsAt: nil, endsAt: nil)
+            }
+            let current = index == run.index
+            let duration: TimeInterval
+            if let continuation = run.continuation, index == continuation.index { duration = continuation.remaining }
+            else { duration = Double(step.seconds) }
+            let end = nextStart.addingTimeInterval(current ? run.remaining : duration)
+            defer { nextStart = end }
+            return Activity(step: step, phase: current ? .current : .upcoming, startsAt: nextStart, endsAt: end)
+        }
+        completion = run.finished ? nil : nextStart
+    }
+}
+
+enum TimelyClockTime {
+    static func time(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
+    }
+    /// Include a date when the activity falls on another day; clock times omit seconds.
+    static func text(_ date: Date, relativeTo now: Date = Date()) -> String {
+        guard !Calendar.current.isDate(date, inSameDayAs: now) else { return time(date) }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return "\(formatter.string(from: date)), \(time(date))"
     }
 }

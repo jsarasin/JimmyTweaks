@@ -1,7 +1,7 @@
-JIMMY TWEAKS — macOS 27 or later, Apple silicon
+JTWEAKZ — macOS 27 or later, Apple silicon
 
-1. Drag Jimmy Tweaks to Applications.
-2. Open Jimmy Tweaks from Applications.
+1. Drag JTweakz to Applications.
+2. Open JTweakz from Applications.
 3. Review any missing-permission information shown at launch.
    Open Permissions, use Request for each needed permission, approve Jimmy
    Tweaks in System Settings, then select Check for approval.
@@ -13,7 +13,7 @@ Release Command or the mouse to finish. Escape tries restoring the original fram
 
 Closing Settings leaves enabled features running in the background.
 Open the app again from Applications to change settings.
-Suspend All persists across launches. Use Quit Jimmy Tweaks to stop the process.
+Suspend All persists across launches. Use Quit JTweakz to stop the process.
 
 Recurring HTTP sends HTTP/API requests with configurable methods, headers,
 and JSON/text bodies. Use Manual Only and Run Once, or enable an interval/daily

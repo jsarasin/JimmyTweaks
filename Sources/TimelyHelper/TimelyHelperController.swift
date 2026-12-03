@@ -18,20 +18,27 @@ final class TimelyHelperController {
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var timer: Timer?
     private var sleeping = false
+    private var displaysAsleep = false
+    let bedtime: BedtimeNagController
     private var sessionActive = true
     private var manuallyPaused = false
+    private var pauseUntil: TimeInterval?
+    private var pausedForAvailability = false
     private var stopped = false
     private let popup = TimelyTransitionPopup()
     private(set) var saved: [TimelySchedule] = []
     private(set) var loadError: String?
     private(set) var run: TimelyRun?
+    private var finishedRun: TimelyRun?
+    private var notificationTransition: (id: UUID, previous: TimelyStep)?
     private(set) var completed = false
     private(set) var soundError: String?
     var onTransition: ((TimelyStep, TimelyStep?) -> Void)?
 
-    init(preferences: PreferenceStore, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, automaticTimers: Bool = true, observeWorkspace: Bool = true, showsPopups: Bool = true, soundPlayer: TimelySoundPlaying? = nil) {
+    init(preferences: PreferenceStore, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, automaticTimers: Bool = true, observeWorkspace: Bool = true, showsPopups: Bool = true, soundPlayer: TimelySoundPlaying? = nil, wallClock: @escaping () -> Date = Date.init, calendar: @escaping () -> Calendar = { .current }, bedtimeSoundPlayer: TimelySoundPlaying? = nil) {
         self.preferences = preferences; self.clock = clock; self.automaticTimers = automaticTimers; self.showsPopups = showsPopups
         self.sound = soundPlayer ?? TimelyNotificationSound()
+        self.bedtime = BedtimeNagController(preferences: preferences, now: wallClock, calendar: calendar, automaticTimers: automaticTimers, showsPopups: showsPopups, soundPlayer: bedtimeSoundPlayer)
         self.sound.onError = { [weak self] message in
             guard let self, self.soundError != message else { return }
             self.soundError = message; self.changed()
@@ -46,20 +53,34 @@ final class TimelyHelperController {
         } else if preferences.defaults.object(forKey: Self.savedKey) != nil {
             loadError = "Saved schedules could not be read. Your original data has been kept. Reset saved schedules to replace it."
         }
+        bedtime.canPresent = { [weak self] in self?.available == true && self?.popup.panel == nil }
+        bedtime.soundConfiguration = { [weak self] in
+            guard let self else { return (TimelyNotificationSound.defaultName, 0) }
+            return (self.notificationSoundName, Float(self.notificationSoundVolume) / 100)
+        }
+        bedtime.beforeSound = { [weak self] in self?.sound.stop() }
+        bedtime.onSoundError = { [weak self] error in self?.soundError = error; self?.changed() }
+        popup.onDismiss = { [weak self] in
+            // Replacement cards are constructed synchronously; check priority after that work finishes.
+            DispatchQueue.main.async { [weak self] in self?.bedtime.tick() }
+        }
         observe(.default, .preferencesChanged, object: preferences) { [weak self] in self?.reconcilePause() }
         if observeWorkspace {
             let center = NSWorkspace.shared.notificationCenter
             observe(center, NSWorkspace.willSleepNotification) { [weak self] in self?.setSleeping(true) }
             observe(center, NSWorkspace.didWakeNotification) { [weak self] in self?.setSleeping(false) }
+            observe(center, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.setDisplaysAsleep(true) }
+            observe(center, NSWorkspace.screensDidWakeNotification) { [weak self] in self?.setDisplaysAsleep(false) }
             observe(center, NSWorkspace.sessionDidResignActiveNotification) { [weak self] in self?.setSessionActive(false) }
             observe(center, NSWorkspace.sessionDidBecomeActiveNotification) { [weak self] in self?.setSessionActive(true) }
             observe(center, NSWorkspace.willPowerOffNotification) { [weak self] in self?.shutdown() }
         }
+        bedtime.tick()
     }
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, object: AnyObject? = nil, action: @escaping () -> Void) {
         observers.append((center, center.addObserver(forName: name, object: object, queue: .main) { _ in action() }))
     }
-    var available: Bool { !stopped && !sleeping && sessionActive && !preferences.bool(.suspended) }
+    var available: Bool { !stopped && !sleeping && !displaysAsleep && sessionActive && !preferences.bool(.suspended) }
     var notificationSoundName: String {
         let stored = preferences.defaults.string(forKey: Self.soundKey) ?? TimelyNotificationSound.defaultName
         return TimelyNotificationSound.names.contains(stored) ? stored : TimelyNotificationSound.defaultName
@@ -77,9 +98,15 @@ final class TimelyHelperController {
     }
     func previewNotificationSound() {
         guard available else { return }
+        bedtime.stopSound()
         sound.play(named: notificationSoundName, volume: Float(notificationSoundVolume) / 100)
     }
     var paused: Bool { run?.paused == true }
+    func timeline(at date: Date = Date()) -> TimelyTimeline? {
+        guard var snapshot = run ?? finishedRun else { return nil }
+        _ = snapshot.advance(at: clock())
+        return TimelyTimeline(run: snapshot, at: date)
+    }
     var remainingSeconds: Int { Int(ceil(run?.remaining ?? 0)) }
     var countdown: String {
         guard run != nil else { return "" }
@@ -109,35 +136,75 @@ final class TimelyHelperController {
         preferences.defaults.set(data, forKey: Self.savedKey); saved = schedules
     }
     func play(_ schedule: TimelySchedule) throws {
-        guard available else { throw TimelyError("Resume Jimmy Tweaks before playing a schedule.") }
+        guard available else { throw TimelyError("Resume JTweakz before playing a schedule.") }
         if let error = schedule.validationError { throw TimelyError(error) }
-        sound.stop(); popup.dismiss(); run = TimelyRun(schedule: schedule, now: clock()); completed = false; manuallyPaused = false
+        sound.stop(); popup.dismiss(); notificationTransition = nil; run = TimelyRun(schedule: schedule, now: clock()); finishedRun = nil; completed = false; manuallyPaused = false; pauseUntil = nil
         scheduleTimer(); changed()
     }
     func togglePause() {
         guard run != nil, available else { return }
-        manuallyPaused.toggle(); reconcilePause()
+        pauseUntil = nil; manuallyPaused.toggle(); reconcilePause()
     }
-    func stop() { timer?.invalidate(); timer = nil; run = nil; manuallyPaused = false; completed = false; popup.dismiss(); sound.stop(); changed() }
+    func pause(minutes: Int) {
+        guard run != nil, available, !paused, [5, 10].contains(minutes) else { return }
+        pauseUntil = clock() + Double(minutes * 60)
+        manuallyPaused = true; reconcilePause()
+    }
+    func stop() { timer?.invalidate(); timer = nil; run = nil; finishedRun = nil; notificationTransition = nil; manuallyPaused = false; pauseUntil = nil; completed = false; popup.dismiss(); sound.stop(); changed() }
     func skip() {
         guard available, let transition = run?.skip(at: clock()) else { return }
         transitionTo(transition); changed()
     }
     func tick() {
         guard !stopped, run != nil else { return }
+        if let deadline = pauseUntil, clock() >= deadline {
+            pauseUntil = nil; manuallyPaused = false
+            // Late ticks count only the interval after the timed pause ended.
+            if available { run?.setPaused(false, at: deadline) }
+            scheduleTimer(); changed()
+        }
         let previousSeconds = remainingSeconds
         if let transition = run?.advance(at: clock()) { transitionTo(transition); changed() }
         if remainingSeconds != previousSeconds { NotificationCenter.default.post(name: .timelyHelperTick, object: self) }
     }
     private func transitionTo(_ transition: (TimelyStep, TimelyStep?)) {
-        if showsPopups { popup.show(previous: transition.0, next: transition.1) }
-        if available && transition.0.notificationSound { sound.play(named: notificationSoundName, volume: Float(notificationSoundVolume) / 100) }
+        let id = UUID()
+        notificationTransition = (id, transition.0)
+        if showsPopups {
+            bedtime.deferForTransition()
+            let date = Date()
+            let end = run.flatMap { TimelyTimeline(run: $0, at: date).completion }
+            popup.show(previous: transition.0, next: transition.1, completion: end ?? date,
+                       snoozedSeconds: run?.snoozedSeconds(for: transition.0) ?? 0,
+                       totalSnoozedSeconds: run?.totalSnoozedSeconds ?? 0,
+                       totalPausedSeconds: run?.totalPausedSeconds ?? 0) { [weak self] minutes in
+                self?.snoozeNotification(minutes: minutes, id: id)
+            }
+        }
+        if available && transition.0.notificationSound { bedtime.stopSound(); sound.play(named: notificationSoundName, volume: Float(notificationSoundVolume) / 100) }
         onTransition?(transition.0, transition.1)
-        if run?.finished == true { run = nil; completed = true; manuallyPaused = false; timer?.invalidate(); timer = nil }
+        if run?.finished == true { finishedRun = run; run = nil; completed = true; manuallyPaused = false; pauseUntil = nil; timer?.invalidate(); timer = nil }
     }
+    private func snoozeNotification(minutes: Int, id: UUID) {
+        guard available, [1, 5, 10].contains(minutes), notificationTransition?.id == id else { return }
+        // A card can stay open between ticks; settle elapsed time and reject a replaced transition.
+        tick()
+        guard let transition = notificationTransition, transition.id == id,
+              var snapshot = run ?? finishedRun,
+              snapshot.snooze(previous: transition.previous, seconds: minutes * 60, at: clock()) else { return }
+        run = snapshot; finishedRun = nil; completed = false; notificationTransition = nil
+        popup.dismiss(); sound.stop(); scheduleTimer(); changed()
+    }
+    func setDisplaysAsleep(_ value: Bool) { displaysAsleep = value; reconcilePause() }
     func setSleeping(_ value: Bool) { sleeping = value; reconcilePause() }
     func setSessionActive(_ value: Bool) { sessionActive = value; reconcilePause() }
     private func reconcilePause() {
+        bedtime.tick()
+        if pausedForAvailability, available, let deadline = pauseUntil {
+            // A deadline that passed during sleep or suspension resumes from our return.
+            pauseUntil = max(deadline, clock())
+        }
+        pausedForAvailability = !available
         if !available { sound.stop() }
         guard run != nil else { return }
         let shouldPause = !available || manuallyPaused
@@ -151,13 +218,13 @@ final class TimelyHelperController {
     }
     private func scheduleTimer() {
         timer?.invalidate(); timer = nil
-        guard automaticTimers, run != nil, !paused, !stopped else { return }
+        guard automaticTimers, run != nil, (!paused || pauseUntil != nil), !stopped else { return }
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = 0.05; RunLoop.main.add(timer, forMode: .common); self.timer = timer
     }
     private func changed() { NotificationCenter.default.post(name: .timelyHelperChanged, object: self) }
-    func shutdown() { stopped = true; stop(); observers.forEach { $0.0.removeObserver($0.1) }; observers = [] }
-    deinit { timer?.invalidate(); observers.forEach { $0.0.removeObserver($0.1) }; popup.dismiss(); sound.stop() }
+    func shutdown() { stopped = true; bedtime.shutdown(); stop(); observers.forEach { $0.0.removeObserver($0.1) }; observers = [] }
+    deinit { bedtime.shutdown(); timer?.invalidate(); observers.forEach { $0.0.removeObserver($0.1) }; popup.dismiss(); sound.stop() }
     #if TESTING
     var popupForTesting: TimelyTransitionPopup { popup }
     var hasTimerForTesting: Bool { timer != nil }

@@ -147,7 +147,7 @@ final class IconAbsorberController {
     var absorbedItems: [AbsorbedStatusItem] { selectedBundles.flatMap { bundle in items.filter { $0.bundle == bundle }.sorted { $0.index < $1.index } } }
     var isHolding: Bool { service.held }
     var previewBlockedReason: String? {
-        if stopped { return "Jimmy Tweaks is stopping." }
+        if stopped { return "JTweakz is stopping." }
         if !enabled { return "Enable Icon Absorber to open selected applications from the preview." }
         if preferences.bool(.suspended) { return "Resume All to open applications from the preview." }
         if !sessionAvailable { return "Preview controls are paused while this session is inactive." }
@@ -160,7 +160,7 @@ final class IconAbsorberController {
     func isAbsorbed(_ bundle: String) -> Bool { service.held && selectedBundles.contains(bundle) && !temporaryAllowed.contains(bundle) }
     var active: Bool { enabled && !preferences.bool(.suspended) && sessionAvailable && permissions.accessibility && failure == nil && !stopped }
     var applicationListMessage: String? {
-        if !permissions.accessibility { return "Allow Jimmy Tweaks using Permissions → \(PermissionEntry.accessibility.title) to discover running menu bar applications." }
+        if !permissions.accessibility { return "Allow JTweakz using Permissions → \(PermissionEntry.accessibility.title) to discover running menu bar applications." }
         if scanInFlight || !scanned { return "Looking for running applications with menu bar items…" }
         if items.isEmpty { return "No accessible menu bar applications found. Start an application such as MonitorControl, then choose Refresh." }
         return nil
@@ -222,8 +222,8 @@ final class IconAbsorberController {
         if !active {
             service.stop(); stopClockMonitor()
             if !enabled { setState("Disabled", "Selected applications remain saved. All original items are restored.") }
-            else if preferences.bool(.suspended) || !sessionAvailable { setState("Paused", "All original items are restored while Jimmy Tweaks is suspended or this session is inactive.") }
-            else if !permissions.accessibility { setState("Permission Required", "Allow Jimmy Tweaks Accessibility access to discover and invoke original status items.") }
+            else if preferences.bool(.suspended) || !sessionAvailable { setState("Paused", "All original items are restored while JTweakz is suspended or this session is inactive.") }
+            else if !permissions.accessibility { setState("Permission Required", "Allow JTweakz Accessibility access to discover and invoke original status items.") }
             else { setState("Unavailable", failure ?? "The visibility service is unavailable.") }
         } else if !scanned {
             setState("Discovering", "Looking for applications with menu bar items…"); scheduleScan()

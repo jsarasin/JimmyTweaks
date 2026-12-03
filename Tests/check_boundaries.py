@@ -21,5 +21,5 @@ info = plistlib.loads((root / "Resources/Info.plist").read_bytes())
 assert info["LSUIElement"] is True
 assert info["NSAppTransportSecurity"] == {"NSAllowsArbitraryLoads": True}
 assert info["LSMinimumSystemVersion"] == "27.0"
-assert plistlib.loads((root / "Resources/JimmyTweaks.entitlements").read_bytes()) == {}
+assert plistlib.loads((root / "Resources/JTweakz.entitlements").read_bytes()) == {}
 print("Source boundary checks passed: request UI/model have no execution/network/timer API; transport has no interpreter or background session.")

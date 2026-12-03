@@ -1,6 +1,6 @@
 # Recurring Scripts
 
-Recurring Scripts runs local executable scripts and programs while Jimmy Tweaks is open. It is separate from Recurring HTTP and starts disabled, with no sample jobs. Closing Settings or the Script Editor leaves scheduling active.
+Recurring Scripts runs local executable scripts and programs while JTweakz is open. It is separate from Recurring HTTP and starts disabled, with no sample jobs. Closing Settings or the Script Editor leaves scheduling active.
 
 ## Configure a script
 

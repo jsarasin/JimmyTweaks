@@ -1,13 +1,19 @@
 import AppKit
 import CoreAudio
 
-struct AudioEndpoint: Equatable { let id: UInt32; let uid: String }
+struct AudioEndpoint: Equatable {
+    let id: UInt32
+    let uid: String
+    let name: String
+    init(id: UInt32, uid: String, name: String = "") { self.id = id; self.uid = uid; self.name = name }
+}
 struct AudioGain: Equatable { let channel: UInt32; var value: Float32 }
 struct AudioMute: Equatable { let channel: UInt32; let muted: Bool }
 struct AudioFeedback {
     let volume: Float32?
     let muted: Bool
     var text: String { muted ? "Output muted" : volume.map { "Output volume: \(Int(($0 * 100).rounded()))%" } ?? "Output unmuted" }
+    var statusText: String { muted ? "(Mute)" : volume.map { "\(Int(($0 * 100).rounded()))%" } ?? "(Unmuted)" }
 }
 protocol OutputAudioHardware {
     func defaultOutput() throws -> AudioEndpoint
@@ -39,8 +45,12 @@ enum OutputAudioError: LocalizedError {
 /// default media output afresh. Alert/system-sound routing is left untouched.
 final class OutputAudioController {
     private let hardware: OutputAudioHardware
+    private let monitor: MonitorAudioController
     private var softwareMutes: [String: [AudioGain]] = [:]
-    init(hardware: OutputAudioHardware = CoreAudioOutputHardware()) { self.hardware = hardware }
+    init(hardware: OutputAudioHardware = CoreAudioOutputHardware(), monitorHardware: MonitorAudioHardware = NativeMonitorAudioHardware()) {
+        self.hardware = hardware; self.monitor = MonitorAudioController(hardware: monitorHardware)
+    }
+    func currentEndpoint() throws -> AudioEndpoint { try hardware.defaultOutput() }
     private func apply(_ gains: [AudioGain], device: UInt32, original: [AudioGain]) throws {
         var written: [UInt32] = []
         do {
@@ -59,11 +69,15 @@ final class OutputAudioController {
             throw error
         }
     }
-    func adjust(by delta: Float32) throws -> AudioFeedback {
+    func adjust(by delta: Float32, monitorEnabled: Bool = false, expectedEndpoint: AudioEndpoint? = nil, stillAllowed: () -> Bool = { true }) throws -> AudioFeedback {
         guard delta.isFinite else { throw OutputAudioError.unsupported }
         let device = try hardware.defaultOutput()
+        guard stillAllowed(), expectedEndpoint == nil || expectedEndpoint == device else { throw OutputAudioError.unavailable }
         let original = try hardware.gains(device.id)
         var gains = original
+        if gains.isEmpty, monitorEnabled {
+            return try monitor.adjust(device, by: delta) { try stillAllowed() && self.hardware.defaultOutput() == device }
+        }
         guard !gains.isEmpty else { throw OutputAudioError.unsupported }
         if let saved = softwareMutes[device.uid] { gains = saved }
         let peak = gains.map(\.value).max() ?? 0
@@ -78,8 +92,12 @@ final class OutputAudioController {
         softwareMutes.removeValue(forKey: device.uid)
         return AudioFeedback(volume: next, muted: false)
     }
-    func toggleMute() throws -> AudioFeedback {
+    func toggleMute(monitorEnabled: Bool = false, expectedEndpoint: AudioEndpoint? = nil, stillAllowed: () -> Bool = { true }) throws -> AudioFeedback {
         let device = try hardware.defaultOutput()
+        guard stillAllowed(), expectedEndpoint == nil || expectedEndpoint == device else { throw OutputAudioError.unavailable }
+        if monitorEnabled, try hardware.gains(device.id).isEmpty {
+            return try monitor.toggleMute(device) { try stillAllowed() && self.hardware.defaultOutput() == device }
+        }
         let mutes = try hardware.mutes(device.id)
         if !mutes.isEmpty {
             let muted = !mutes.contains(where: \.muted)
@@ -125,7 +143,8 @@ struct CoreAudioOutputHardware: OutputAudioHardware {
     }
     func endpoint(_ device: UInt32) throws -> AudioEndpoint {
         let uid: CFString? = try read(device, address(kAudioDevicePropertyDeviceUID, scope: kAudioObjectPropertyScopeGlobal), initial: Optional<CFString>.none)
-        return AudioEndpoint(id: device, uid: uid as String? ?? "device-\(device)")
+        let name: CFString? = try? read(device, address(kAudioObjectPropertyName, scope: kAudioObjectPropertyScopeGlobal), initial: Optional<CFString>.none)
+        return AudioEndpoint(id: device, uid: uid as String? ?? "device-\(device)", name: name as String? ?? "")
     }
     private func channels(_ device: UInt32, selector: AudioObjectPropertySelector) throws -> [UInt32] {
         if writable(device, address(selector)) { return [kAudioObjectPropertyElementMain] }
@@ -180,36 +199,78 @@ struct VolumeScrollAccumulator {
     }
 }
 
-/// The transparent overlay participates only in scrolling and middle-button
-/// input. Left/right clicks continue to the native status button and its menu.
-final class StatusAudioView: NSView {
+/// The menu bar may be hosted by another process. Observe both local and
+/// external mouse events, accepting only those over our native status button.
+final class StatusAudioInput {
     var enabled: () -> Bool = { false }
     var adjust: ((Float32) -> Void)?
     var toggleMute: (() -> Void)?
+    private weak var button: NSView?
     private var middleHeld = false
     private var scroll = VolumeScrollAccumulator()
-    override var isOpaque: Bool { false }
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point), let event = NSApp.currentEvent else { return nil }
-        let button = [NSEvent.EventType.otherMouseDown, .otherMouseUp].contains(event.type) ? event.buttonNumber : 0
-        return captures(type: event.type, button: button) ? self : nil
+    private var localMonitor: Any?
+    private var globalMonitor: Any?
+    init(button: NSView? = nil) { self.button = button }
+    func monitorEvents(_ active: Bool) {
+        if active {
+            guard globalMonitor == nil && localMonitor == nil else { return }
+            let mask: NSEvent.EventTypeMask = [.scrollWheel, .otherMouseDown, .otherMouseUp]
+            // Local and global monitors observe mutually exclusive event streams.
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+                self?.receive(event) == true ? nil : event
+            }
+            // Mouse-only observation does not require keyboard monitoring access.
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+                _ = self?.receive(event)
+            }
+        } else {
+            if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+            if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+            localMonitor = nil; globalMonitor = nil
+            middleHeld = false; scroll = VolumeScrollAccumulator()
+        }
+    }
+    @discardableResult func receive(_ event: NSEvent) -> Bool {
+        guard let button, let window = button.window, window.isVisible else { return handle(event, inside: false) }
+        let point: NSPoint
+        if let source = event.window {
+            point = source.convertPoint(toScreen: event.locationInWindow)
+        } else if let location = event.cgEvent?.location, let primary = NSScreen.screens.first {
+            point = NSPoint(x: location.x, y: primary.frame.maxY - location.y)
+        } else { return handle(event, inside: false) }
+        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return handle(event, inside: frame.contains(point))
     }
     func captures(type: NSEvent.EventType, button: Int) -> Bool {
         if type == .scrollWheel { return enabled() }
         return button == 2 && [NSEvent.EventType.otherMouseDown, .otherMouseUp].contains(type) && (enabled() || middleHeld)
     }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func scrollWheel(with event: NSEvent) {
-        guard enabled() else { return }
-        guard abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) else { return }
-        if let delta = scroll.change(delta: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
-                                     inverted: event.isDirectionInvertedFromDevice, momentum: !event.momentumPhase.isEmpty,
-                                     began: event.phase.contains(.began), ended: event.phase.contains(.ended) || event.phase.contains(.cancelled)) { adjust?(delta) }
+    @discardableResult func handle(_ event: NSEvent, inside: Bool) -> Bool {
+        let button = event.type == .scrollWheel ? 0 : event.buttonNumber
+        guard captures(type: event.type, button: button) else { return false }
+        switch event.type {
+        case .scrollWheel:
+            guard inside else { scroll = VolumeScrollAccumulator(); return false }
+            if abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX),
+               let delta = scroll.change(delta: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
+                                        inverted: event.isDirectionInvertedFromDevice, momentum: !event.momentumPhase.isEmpty,
+                                        began: event.phase.contains(.began), ended: event.phase.contains(.ended) || event.phase.contains(.cancelled)) { adjust?(delta) }
+            return true
+        case .otherMouseDown:
+            middleHeld = inside
+            return inside
+        case .otherMouseUp:
+            let held = middleHeld; middleHeld = false
+            if held, enabled(), inside { toggleMute?() }
+            return held
+        default: return false
+        }
     }
-    override func otherMouseDown(with event: NSEvent) { if event.buttonNumber == 2 && enabled() { middleHeld = true } }
-    override func otherMouseUp(with event: NSEvent) {
-        guard event.buttonNumber == 2, middleHeld else { return }
-        middleHeld = false
-        if enabled(), bounds.contains(convert(event.locationInWindow, from: nil)) { toggleMute?() }
+    deinit {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
     }
+    #if TESTING
+    var isMonitoringEvents: Bool { localMonitor != nil && globalMonitor != nil }
+    #endif
 }

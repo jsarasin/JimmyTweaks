@@ -7,6 +7,7 @@ extension Notification.Name {
     static let permissionsChanged = Notification.Name("JimmyTweaks.permissionsChanged")
     static let loggingChanged = Notification.Name("JimmyTweaks.loggingChanged")
     static let iconAbsorberChanged = Notification.Name("JimmyTweaks.iconAbsorberChanged")
+    static let menuBarContentsChanged = Notification.Name("JimmyTweaks.menuBarContentsChanged")
     static let santaRequested = Notification.Name("JimmyTweaks.santaRequested")
     static let yetiRequested = Notification.Name("JimmyTweaks.yetiRequested")
 }
@@ -71,6 +72,16 @@ enum StaticEffect: String, CaseIterable {
 enum PreferenceKey: String, CaseIterable {
     case keepDisplayAwake = "awakeSleep.keepDisplayAwake"
     case staticEffect = "visualEffects.static.effect"
+    case mouseEffect = "visualEffects.mouse.effect"
+    case menuMischief = "visualEffects.menuMischief.enabled"
+    case mischiefCount = "visualEffects.menuMischief.count"
+    case mischiefSize = "visualEffects.menuMischief.size"
+    case mischiefActivity = "visualEffects.menuMischief.activity"
+    case mouseNoxIntensity = "visualEffects.mouse.noxSparkles.intensity"
+    case mouseNoxPersistence = "visualEffects.mouse.noxSparkles.persistence"
+    case mouseEmberIntensity = "visualEffects.mouse.sparksAndSmoke.intensity"
+    case mouseEmberPersistence = "visualEffects.mouse.sparksAndSmoke.persistence"
+    case mouseActivationSpeed = "visualEffects.mouse.sparksAndSmoke.activationSpeed"
     case stormSnowfall = "visualEffects.static.snowStorm.snowfall"
     case stormFlakeSize = "visualEffects.static.snowStorm.flakeSize"
     case stormGusts = "visualEffects.static.snowStorm.gusts"
@@ -116,6 +127,8 @@ enum PreferenceKey: String, CaseIterable {
     case loginRequested = "general.launchAtLoginRequested"
     case showMenuBarIcon = "general.showMenuBarIcon"
     case menuBarAudio = "general.menuBarAudio"
+    case menuBarBrightness = "mishmash.menuBarBrightness"
+    case monitorAudio = "mishmash.monitorAudio"
     case iconAbsorberEnabled = "iconAbsorber.enabled"
     case iconAbsorberHiddenPress = "iconAbsorber.hiddenPress"
     case iconAbsorberPositionPanels = "iconAbsorber.positionPanels"
@@ -123,12 +136,19 @@ enum PreferenceKey: String, CaseIterable {
     var defaultValue: Any {
         switch self {
         case .staticEffect: return StaticEffect.none.rawValue
+        case .mouseEffect: return MouseEffect.none.rawValue
+        case .menuMischief: return false
+        case .mischiefCount: return 2
+        case .mischiefSize: return 56
+        case .mischiefActivity: return 50
+        case .mouseNoxIntensity, .mouseNoxPersistence, .mouseEmberIntensity, .mouseEmberPersistence: return 50
+        case .mouseActivationSpeed: return 1_000
         case .fireIgnitionChance: return 15
         case .fireWindStrength: return 0
         case .rainAmount, .rainSpeed, .rainSize, .rainSplashFrequency, .fireflyAmount, .fireflySpeed, .fireflySize, .stormSnowfall, .stormFlakeSize, .stormGusts, .stormFireplaceWidth, .fireEmberDensity, .fireStormSpeed, .fireFlameHeight: return 50
         case .stormFireplaceHeight: return 158
         case .stormFireplaceOffset: return 0
-        case .keepDisplayAwake, .shortcutsEnabled, .suspended, .outline, .normalWindowEffects, .loginRequested, .iconAbsorberEnabled, .iconAbsorberHiddenPress, .menuBarAudio, .stormBehindWindows, .stormFireplace, .stormDecorations, .stormLights, .fireAsh: return false
+        case .keepDisplayAwake, .shortcutsEnabled, .suspended, .outline, .normalWindowEffects, .loginRequested, .iconAbsorberEnabled, .iconAbsorberHiddenPress, .menuBarAudio, .menuBarBrightness, .monitorAudio, .stormBehindWindows, .stormFireplace, .stormDecorations, .stormLights, .fireAsh: return false
         case .fireSmoke, .fireHeatGlow: return true
         case .iconAbsorberPositionPanels: return true
         case .enabled, .resizeEnabled, .moveEnabled, .cursor, .hints, .animatedEffects, .showMenuBarIcon: return true
@@ -141,6 +161,11 @@ enum PreferenceKey: String, CaseIterable {
     }
     var range: ClosedRange<Int>? {
         switch self {
+        case .mischiefCount: return 1...3
+        case .mischiefSize: return 36...88
+        case .mischiefActivity: return 1...100
+        case .mouseNoxIntensity, .mouseNoxPersistence, .mouseEmberIntensity, .mouseEmberPersistence: return 1...100
+        case .mouseActivationSpeed: return 300...2_400
         case .rainAmount, .rainSpeed, .rainSize, .fireflyAmount, .fireflySpeed, .fireflySize, .stormSnowfall, .stormFlakeSize, .stormGusts, .fireEmberDensity, .fireStormSpeed, .fireFlameHeight: return 1...100
         case .fireWindStrength, .rainSplashFrequency, .fireIgnitionChance: return 0...100
         case .stormFireplaceWidth: return 30...80
@@ -231,6 +256,9 @@ final class PreferenceStore {
             if raw as? String == "snowfall" { return StaticEffect.snowStorm.rawValue }
             return (raw as? String).flatMap(StaticEffect.init(rawValue:))?.rawValue ?? key.defaultValue
         }
+        if key == .mouseEffect {
+            return (raw as? String).flatMap(MouseEffect.init(rawValue:))?.rawValue ?? key.defaultValue
+        }
         guard let n = raw as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { return key.defaultValue }
         return n.boolValue
     }
@@ -242,6 +270,7 @@ final class PreferenceStore {
     func int(_ key: PreferenceKey) -> Int { normalized(defaults.object(forKey: key.rawValue), key: key) as? Int ?? 0 }
     func string(_ key: PreferenceKey) -> String { normalized(defaults.object(forKey: key.rawValue), key: key) as? String ?? "" }
     var staticEffect: StaticEffect { StaticEffect(rawValue: string(.staticEffect)) ?? .none }
+    var mouseEffect: MouseEffect { MouseEffect(rawValue: string(.mouseEffect)) ?? .none }
     func set(_ value: Any, for key: PreferenceKey) {
         defaults.set(normalized(value, key: key), forKey: key.rawValue)
         changed()
@@ -264,6 +293,7 @@ final class PreferenceStore {
     }
     func resetWindow() { reset(keys: PreferenceKey.allCases.filter { $0.rawValue.hasPrefix("windowResizer.") }) }
     func resetAll() {
+        defaults.removeObject(forKey: "mishmash.menuBarLayout")
         defaults.removeObject(forKey: "iconAbsorber.applications")
         defaults.removeObject(forKey: "customShortcuts.definitions")
         reset(keys: PreferenceKey.allCases)

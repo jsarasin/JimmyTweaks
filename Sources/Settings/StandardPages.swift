@@ -2,24 +2,56 @@ import AppKit
 
 final class GeneralPageController: SettingsPageController {
     override func build() {
+        let welcome = LabWelcomeView()
+        welcome.heightAnchor.constraint(equalToConstant: 140).isActive = true
+        add(welcome)
         let preferences = context.preferences
         let options = card("Preferences")
-        toggle("Show menu bar icon", key: .showMenuBarIcon, id: "general.menuBarIcon", description: "Show the Celtic J in the menu bar for quick access to Jimmy Tweaks.", keywords: ["menu", "icon", "status", "J"], section: "Preferences", to: options)
-        toggle("Control volume from the menu bar icon", key: .menuBarAudio, id: "general.menuBarAudio", description: "Scroll up over Jimmy Tweaks’ menu bar icon to turn up the current sound output; scroll down to turn it down. Middle-click to toggle mute. Suspend All pauses this feature.", keywords: ["sound", "volume", "audio", "wheel", "middle click", "mute", "output", "speaker"], section: "Preferences", to: options, enabled: { preferences.bool(.showMenuBarIcon) }, unavailable: "Show the menu bar icon first.")
+        toggle("Show menu bar icon", key: .showMenuBarIcon, id: "general.menuBarIcon", description: "Show the potion flask in the menu bar for quick access to JTweakz.", keywords: ["menu", "icon", "status", "J"], section: "Preferences", to: options)
         toggle("Suspend All", key: .suspended, id: "global.suspendAll", description: "Pause all enabled features and restore absorbed icons. Your individual settings are preserved.", keywords: ["pause", "resume", "stop", "master"], section: "Preferences", to: options)
-        add(UI.caption("Closing Settings keeps enabled features running. Reopen it from the menu bar icon or Applications."), to: options)
+        let status = card("Status")
+        let agent = UI.label("Background agent: Running")
+        add(agent, to: status)
+        metadata(agent, id: "general.backgroundAgent", label: "Background Agent", description: "JTweakz runs in the background while the app is open. Closing Settings keeps enabled features running; Quit JTweakz stops the background agent.", keywords: ["status", "running", "background", "agent", "quit", "close"], section: "Status", value: { "Running" })
+        let activity = UI.caption(""); add(activity, to: status)
+        metadata(activity, id: "general.backgroundActivity", label: "Background Activity", description: "Whether Suspend All is pausing enabled background features.", keywords: ["status", "background", "suspend", "pause", "resume"], section: "Status", value: { preferences.bool(.suspended) ? "Features suspended" : "Suspend All is off" })
+        refreshers.append { [weak activity] in
+            activity?.stringValue = preferences.bool(.suspended)
+                ? "Enabled features are paused by Suspend All. Your individual settings are preserved."
+                : "Suspend All is off. Enabled features run when their required permissions are available."
+        }
+        add(UI.caption("Closing Settings keeps the background agent running. Reopen Settings from the menu bar icon or Applications. Choose Quit JTweakz to stop the agent and its features."), to: status)
         if context.login.available {
             let login = ActionButton("Launch at login") {}; login.setButtonType(.switch)
             login.handler = { [weak self, weak login] in self?.context.login.setEnabled(login?.state == .on) }
-            add(login, to: options)
-            metadata(login, id: "general.launchAtLogin", label: "Launch at Login", description: "Start the installed, signed application silently when you sign in.", keywords: ["startup", "login", "launch"], section: "Preferences", unavailable: "Install a Developer ID signed Release copy in Applications first.")
-            let explanation = UI.caption(""); add(explanation, to: options)
+            add(login, to: status)
+            metadata(login, id: "general.launchAtLogin", label: "Launch at Login", description: "Start the installed, signed application silently when you sign in.", keywords: ["startup", "login", "launch", "background", "agent"], section: "Status", unavailable: "Install a Developer ID signed Release copy in Applications first.")
+            let explanation = UI.caption(""); add(explanation, to: status)
             refreshers.append { [weak self, weak login, weak explanation] in
                 guard let self else { return }
                 login?.state = self.context.login.enabled ? .on : .off
                 login?.isEnabled = self.context.login.eligible; explanation?.stringValue = self.context.login.explanation
             }
+        } else {
+            add(UI.caption(context.login.explanation), to: status)
         }
+    }
+}
+
+final class MishmashPageController: SettingsPageController {
+    override func build() {
+        let preferences = context.preferences
+        let options = card("Volume")
+        toggle("Control volume from the menu bar icon", key: .menuBarAudio, id: "mishmash.menuBarAudio", description: "Scroll up over JTweakz’ menu bar icon to turn up the current sound output; scroll down to turn it down. Middle-click to toggle mute. The icon expands to show the volume or (Mute) for two seconds after your last adjustment. Suspend All pauses this feature.", keywords: ["sound", "volume", "audio", "wheel", "middle click", "mute", "output", "speaker"], section: "Volume", to: options, enabled: { preferences.bool(.showMenuBarIcon) }, unavailable: "Show the menu bar icon first.")
+        toggle("Control monitor volume with DDC", key: .monitorAudio, id: "mishmash.monitorAudio", description: "When the current sound output has no macOS volume control, use hardware DDC to adjust a uniquely matching monitor. Requires a compatible display and connection. Middle-click mutes by saving the monitor volume and setting it to zero. Turn on menu bar volume control above to use this feature. Suspend All pauses it.", keywords: ["monitor", "DDC", "LG", "display", "speaker", "volume", "mute"], section: "Volume", to: options)
+        let brightness = card("Brightness")
+        toggle("Display Brightness slider in Context menu", key: .menuBarBrightness, id: "mishmash.menuBarBrightness", description: "Add a horizontal brightness slider to JTweakz’ menu. Adjusts the display containing the menu bar icon. Requires a display with macOS brightness control; Suspend All pauses adjustments.", keywords: ["screen", "display", "brightness", "slider", "context", "menu"], section: "Brightness", to: brightness)
+        let contents = card("Menu Bar Contents")
+        add(UI.caption("Drag rows to change the menu order immediately. Use the eye to hide or show an item, or the gear to jump to its settings. Delete removes a menu shortcut; its feature keeps running."), to: contents)
+        let editor = MenuBarEditor(preferences: preferences, source: { [weak context] in context?.menuBar?.entries ?? [] }, navigate: { [weak context] in context?.navigate?($0) })
+        add(editor, to: contents)
+        metadata(editor.table, id: "mishmash.menuBarItems", label: "Menu Bar Contents", description: "Live menu contents. Drag to reorder, hide or show items, jump to settings, or delete a shortcut. Changes apply immediately.", keywords: ["drag", "drop", "reorder", "hide", "show", "delete", "menu", "context"], section: "Menu Bar Contents")
+        refreshers.append { [weak editor] in editor?.refresh() }
     }
 }
 
@@ -36,7 +68,7 @@ final class PermissionsPageController: SettingsPageController {
                 let opened = permissions.openInputMonitoringSettings()
                 feedback?.stringValue = "Request sent to macOS. " +
                     (opened ? "Review Input Monitoring in System Settings." : "Open System Settings → Privacy & Security → Input Monitoring manually.") +
-                    " If no prompt appears, enable Jimmy Tweaks there. If it is missing, use + to add this copy:\n\(Bundle.main.bundleURL.path)"
+                    " If no prompt appears, enable JTweakz there. If it is missing, use + to add this copy:\n\(Bundle.main.bundleURL.path)"
                 feedback?.isHidden = false
                 self?.context.logger.log("permissions", "input-monitoring.request", "Native request invoked; listeningAvailable=\(permissions.inputMonitoring); accessibility=\(permissions.accessibility); settingsOpened=\(opened)")
             }
@@ -48,7 +80,7 @@ final class PermissionsPageController: SettingsPageController {
         row.distribution = .fillEqually
         for (button, suffix, description) in [
             (open, "open", "Open \(permission.title) in System Settings without requesting access."),
-            (request, "request", "Request Jimmy Tweaks access to \(permission.title). macOS controls approval."),
+            (request, "request", "Request JTweakz access to \(permission.title). macOS controls approval."),
             (check, "check", "Check approval for \(permission.title) without requesting access.")
         ] {
             button.bezelStyle = .regularSquare
@@ -71,11 +103,11 @@ final class PermissionsPageController: SettingsPageController {
         add(UI.caption("Example System Settings — the illustration does not show your current permission status."), to: card)
     }
     override func build() {
-        add(UI.caption("Jimmy Tweaks does not request permissions at launch. Use Request to ask macOS for access, then Check for approval to refresh the status. While this page is visible, missing access is also checked automatically every two seconds."))
+        add(UI.caption("JTweakz does not request permissions at launch. Use Request to ask macOS for access, then Check for approval to refresh the status. While this page is visible, missing access is also checked automatically every two seconds."))
         let reset = card("Reset permissions and uninstall workers")
-        add(UI.caption("Prepare for a fresh install: restore sleep settings and absorbed icons, remove workers and launch at login, reset privacy permissions, and delete saved settings, shortcuts, requests, responses, logs, and caches. Jimmy Tweaks then quits."), to: reset)
-        let resetButton = action("Reset Permissions and Uninstall Workers…", id: "permissions.reset", description: "Remove Jimmy Tweaks’ workers, privacy permissions, saved settings, shortcuts, requests, responses, logs, and caches, then quit for a fresh install.", keywords: ["remove", "clear", "reset", "testing", "tcc", "privacy", "uninstall", "workers", "fresh install"], to: reset) { [weak self] in
-            self?.context.confirm?("Reset Permissions and Uninstall Workers?", "This permanently deletes Jimmy Tweaks’ saved settings, custom shortcuts, requests, responses, logs, and caches. It restores the sleep setting, releases absorbed icons, removes the power worker and launch-at-login registration, resets this app’s macOS privacy permissions, and quits. The application itself stays installed. If cleanup fails, the app will report what remains.") { [weak self] in
+        add(UI.caption("Prepare for a fresh install: restore sleep settings and absorbed icons, remove workers and launch at login, reset privacy permissions, and delete saved settings, shortcuts, requests, responses, logs, and caches. JTweakz then quits."), to: reset)
+        let resetButton = action("Reset Permissions and Uninstall Workers…", id: "permissions.reset", description: "Remove JTweakz’ workers, privacy permissions, saved settings, shortcuts, requests, responses, logs, and caches, then quit for a fresh install.", keywords: ["remove", "clear", "reset", "testing", "tcc", "privacy", "uninstall", "workers", "fresh install"], to: reset) { [weak self] in
+            self?.context.confirm?("Reset Permissions and Uninstall Workers?", "This permanently deletes JTweakz’ saved settings, custom shortcuts, requests, responses, logs, and caches. It restores the sleep setting, releases absorbed icons, removes the power worker and launch-at-login registration, resets this app’s macOS privacy permissions, and quits. The application itself stays installed. If cleanup fails, the app will report what remains.") { [weak self] in
                 self?.context.resetAndUninstallWorkers?()
             }
         }
@@ -83,7 +115,7 @@ final class PermissionsPageController: SettingsPageController {
         let access = card(PermissionEntry.accessibility.title)
         metadata(access, id: PermissionEntry.accessibility.controlID, label: PermissionEntry.accessibility.title, description: "Required for Window Move & Resize, Icon Absorber, and Absorbing shortcuts.", keywords: ["permission", "accessibility", "device control", "data access", "window", "menu bar", "absorbing"], section: PermissionEntry.accessibility.title)
         addGuide(for: .accessibility, to: access)
-        add(UI.label("Enable Jimmy Tweaks in Device Control and Data Access to control windows, discover menu bar applications, and intercept Absorbing shortcuts."), to: access)
+        add(UI.label("Enable JTweakz in Device Control and Data Access to control windows, discover menu bar applications, and intercept Absorbing shortcuts."), to: access)
         let status = UI.caption(""); status.identifier = NSUserInterfaceItemIdentifier("permissions.accessibility.status"); add(status, to: access)
         addActions(for: .accessibility, to: access)
         refreshers.append { [weak self, weak status] in
@@ -94,7 +126,7 @@ final class PermissionsPageController: SettingsPageController {
         let input = card(PermissionEntry.inputMonitoring.title)
         metadata(input, id: PermissionEntry.inputMonitoring.controlID, label: "Input Monitoring", description: "Observe Transparent shortcuts and record global keyboard and mouse combinations.", keywords: ["permission", "keyboard", "mouse", "listen", "transparent", "recorder"], section: "Input Monitoring")
         addGuide(for: .inputMonitoring, to: input)
-        add(UI.caption("Used for Transparent shortcuts and the global shortcut recorder without broader device control. Device Control and Data Access already covers input observation. Request always asks macOS for Input Monitoring access and opens its settings; macOS may suppress a new prompt. If Jimmy Tweaks is missing, use + in System Settings to add this copy."), to: input)
+        add(UI.caption("Used for Transparent shortcuts and the global shortcut recorder without broader device control. Device Control and Data Access already covers input observation. Request always asks macOS for Input Monitoring access and opens its settings; macOS may suppress a new prompt. If JTweakz is missing, use + in System Settings to add this copy."), to: input)
         let inputStatus = UI.caption(""); inputStatus.identifier = NSUserInterfaceItemIdentifier("permissions.inputMonitoring.status"); add(inputStatus, to: input)
         addActions(for: .inputMonitoring, to: input)
         refreshers.append { [weak self, weak inputStatus] in
@@ -103,7 +135,7 @@ final class PermissionsPageController: SettingsPageController {
             if permissions.accessibility {
                 inputStatus?.stringValue = "Covered by Device Control and Data Access. Separate Input Monitoring approval is optional and is not confirmed by this status."
             } else {
-                inputStatus?.stringValue = permissions.inputMonitoring ? "Input observation available." : "Enable Jimmy Tweaks in Input Monitoring in System Settings."
+                inputStatus?.stringValue = permissions.inputMonitoring ? "Input observation available." : "Enable JTweakz in Input Monitoring in System Settings."
             }
             inputStatus?.textColor = permissions.accessibility || permissions.inputMonitoring ? .systemGreen : .systemOrange
         }
@@ -111,13 +143,13 @@ final class PermissionsPageController: SettingsPageController {
         let screen = card(PermissionEntry.screenRecording.title)
         metadata(screen, id: PermissionEntry.screenRecording.controlID, label: PermissionEntry.screenRecording.title, description: "Optional access for capturing original menu bar icon pictures. Review capture access for native screenshot actions here.", keywords: ["permission", "screen recording", "screen capture", "clipboard", "screenshot", "icon pictures"], section: PermissionEntry.screenRecording.title)
         addGuide(for: .screenRecording, to: screen)
-        add(UI.caption("Optional access for Icon Absorber’s original icon pictures. Use Request to register access with macOS; requesting does not capture an image. If access was denied before, enable Jimmy Tweaks in Screen & System Audio Recording in System Settings. If it is still missing, use the + button there to add it. Native screenshot actions use the macOS screenshot utility."), to: screen)
+        add(UI.caption("Optional access for Icon Absorber’s original icon pictures. Use Request to register access with macOS; requesting does not capture an image. If access was denied before, enable JTweakz in Screen & System Audio Recording in System Settings. If it is still missing, use the + button there to add it. Native screenshot actions use the macOS screenshot utility."), to: screen)
         let screenStatus = UI.caption(""); screenStatus.identifier = NSUserInterfaceItemIdentifier("permissions.screenRecording.status"); add(screenStatus, to: screen)
         addActions(for: .screenRecording, to: screen)
         refreshers.append { [weak self, weak screenStatus] in
             guard let self else { return }
             let granted = self.context.permissions.screenRecording
-            screenStatus?.stringValue = granted ? "Permission granted" : "Enable Jimmy Tweaks in Screen & System Audio Recording in System Settings. Application icons are used until access is granted."
+            screenStatus?.stringValue = granted ? "Permission granted" : "Enable JTweakz in Screen & System Audio Recording in System Settings. Application icons are used until access is granted."
             screenStatus?.textColor = granted ? .systemGreen : .systemOrange
         }
     }
@@ -169,7 +201,7 @@ final class LoggingPageController: SettingsPageController {
         let path = UI.caption(""); path.isSelectable = true; add(path, to: normal)
         metadata(path, id: "logging.path", label: "Current Log File", description: "The file currently receiving normal diagnostic records.", keywords: ["location", "folder", "path", "logfile"])
         action("Open Log File", id: "logging.open", description: "Flush and open the current plain-text log in your default text application.", keywords: ["logfile", "text", "open"], to: normal) { [weak self] in self?.context.openLog() }
-        action("Reveal Logs Folder", id: "logging.reveal", description: "Reveal the local Jimmy Tweaks logs directory in Finder.", keywords: ["Finder", "directory", "files"], to: normal) { [weak self] in
+        action("Reveal Logs Folder", id: "logging.reveal", description: "Reveal the local JTweakz logs directory in Finder.", keywords: ["Finder", "directory", "files"], to: normal) { [weak self] in
             guard let self = self else { return }; NSWorkspace.shared.activateFileViewerSelecting([self.context.logger.directory])
         }
         action("Retry Log Writer", id: "logging.retry", description: "Try creating or reopening the log after a local file error.", keywords: ["failure", "disk", "access"], to: normal) { [weak self] in self?.context.logger.retry() }
@@ -186,17 +218,20 @@ final class AboutPageController: SettingsPageController {
         let icon = NSImageView(image: BrandIcon.applicationImage(size: 256))
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.imageAlignment = .alignCenter
-        icon.setAccessibilityLabel("Jimmy Tweaks app icon")
+        icon.setAccessibilityLabel("JTweakz app icon")
         icon.heightAnchor.constraint(equalToConstant: 256).isActive = true
         add(icon)
-        let card = card("Jimmy Tweaks")
+        let wordmark = BrandLockup()
+        wordmark.heightAnchor.constraint(equalToConstant: 66).isActive = true
+        add(wordmark)
+        let card = card("A little mad. A little magic.")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         let label = UI.label("Version \(version) (\(build))", size: 17, weight: .medium); add(label, to: card)
-        metadata(label, id: "about.version", label: "Application Version", description: label.stringValue, keywords: ["version", "build", "Jimmy Tweaks"])
+        metadata(label, id: "about.version", label: "Application Version", description: label.stringValue, keywords: ["version", "build", "JTweakz"])
         let platform = UI.caption("Native Swift and AppKit · macOS 27 or later · Apple silicon"); add(platform, to: card)
         metadata(platform, id: "about.platform", label: "Supported Platform", description: platform.stringValue, keywords: ["macOS", "27", "system", "requirements"])
-        add(UI.label("Small window gestures. Native settings. Quiet background operation."), to: card)
+        add(UI.label("A curious little laboratory for your Mac. Tinker with your windows, mix up your shortcuts, and give your day a gentler rhythm."), to: card)
         add(UI.caption("Window resizing and moving run locally with your permission. Recurring HTTP sends only the HTTP/API calls you configure, manually or on a schedule. Recurring Scripts runs only the local programs you configure. No account, analytics, or telemetry is used."), to: card)
     }
 }

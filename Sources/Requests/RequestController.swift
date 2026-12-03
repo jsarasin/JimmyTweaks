@@ -205,7 +205,7 @@ final class RequestController {
         catch { self.error = error.localizedDescription; changed(); throw error }
     }
     func runNow(_ id: UUID) throws {
-        guard available else { throw RequestError.message("Enable Recurring HTTP and resume Jimmy Tweaks before running a request.") }
+        guard available else { throw RequestError.message("Enable Recurring HTTP and resume JTweakz before running a request.") }
         guard let definition = state.requests.first(where: { $0.id == id }) else { throw RequestError.message("Select a saved request first.") }
         guard !isRunning(id) else { throw RequestError.message("This request is already running.") }
         try start(definition); changed()

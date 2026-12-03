@@ -22,8 +22,8 @@ final class PermissionCoordinator {
     var ready: Bool { accessibility && eventPosting }
     var allGranted: Bool { ready && (inputMonitoring || accessibility) && screenRecording }
     var summary: String {
-        if !accessibility { return "Permission Required — allow Jimmy Tweaks to control windows." }
-        if !eventPosting { return "Device Control and Data Access is approved, but input control is unavailable. Use Request in Permissions or restart Jimmy Tweaks." }
+        if !accessibility { return "Permission Required — allow JTweakz to control windows." }
+        if !eventPosting { return "Device Control and Data Access is approved, but input control is unavailable. Use Request in Permissions or restart JTweakz." }
         return "Ready — window control and input interception are available."
     }
     private var timer: Timer?
@@ -92,9 +92,9 @@ final class PermissionCoordinator {
         refresh()
         let missing = missingPermissions
         guard !missing.isEmpty else { return }
-        present("Permissions Not Approved", "The following permissions are not approved for Jimmy Tweaks:\n\n" +
+        present("Permissions Not Approved", "The following permissions are not approved for JTweakz:\n\n" +
                 missing.map { "• \($0.title)" }.joined(separator: "\n") +
-                "\n\nOpen Permissions in Jimmy Tweaks to request access and check for approval.")
+                "\n\nOpen Permissions in JTweakz to request access and check for approval.")
     }
     /// Only explicit user actions may call this. A request is not an approval;
     /// macOS may suppress prompts after denial, so recheck the observed grants.
@@ -175,7 +175,7 @@ enum PermissionResetter {
             switch self {
             case .missingIdentity: return "This build has no valid bundle identifier. Refusing to reset permissions without an app-specific identity."
             case .rejected(let status, let detail): return "macOS did not complete the permission reset (exit \(status))." + (detail.isEmpty ? "" : " \(detail)")
-            case .timeout: return "The macOS permission reset did not finish within 10 seconds. Relaunch Jimmy Tweaks before trying again."
+            case .timeout: return "The macOS permission reset did not finish within 10 seconds. Relaunch JTweakz before trying again."
             }
         }
     }

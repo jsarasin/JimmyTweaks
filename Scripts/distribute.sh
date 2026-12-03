@@ -5,29 +5,29 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${BUNDLE_IDENTIFIER:?Set your stable owned reverse-DNS bundle identifier}"
 : "${NOTARY_PROFILE:?Set an existing notarytool keychain-profile name}"
 if [[ "$BUNDLE_IDENTIFIER" == local.* ]]; then echo "Use an owned distribution bundle identifier." >&2; exit 2; fi
-"$PROJECT_ROOT/Scripts/build.sh" Release
+SIGNING_IDENTITY="$DEVELOPER_ID_APPLICATION" "$PROJECT_ROOT/Scripts/build.sh" Release
 DIST_ROOT="${DIST_ROOT:-$PROJECT_ROOT/dist}"
 mkdir -p "$DIST_ROOT"
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/jimmy-tweaks-distribution.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
-APP="$STAGING/Jimmy Tweaks.app"
-ditto "${BUILD_ROOT:-$PROJECT_ROOT/build}/Release/Jimmy Tweaks.app" "$APP"
+APP="$STAGING/JTweakz.app"
+ditto "${BUILD_ROOT:-$PROJECT_ROOT/build}/Release/JTweakz.app" "$APP"
 xattr -cr "$APP"
 codesign --force --sign "$DEVELOPER_ID_APPLICATION" --options runtime --timestamp "$APP/Contents/Helpers/IconAbsorberAgent"
 codesign --force --sign "$DEVELOPER_ID_APPLICATION" --identifier "$BUNDLE_IDENTIFIER.power-helper" --options runtime --timestamp "$APP/Contents/Library/HelperTools/AwakeSleepHelper"
 codesign --force --sign "$DEVELOPER_ID_APPLICATION" --options runtime --timestamp \
-    --entitlements "$PROJECT_ROOT/Resources/JimmyTweaks.entitlements" "$APP"
+    --entitlements "$PROJECT_ROOT/Resources/JTweakz.entitlements" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
-ditto -c -k --keepParent "$APP" "$STAGING/Jimmy-Tweaks-notarization.zip"
-xcrun notarytool submit "$STAGING/Jimmy-Tweaks-notarization.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+ditto -c -k --keepParent "$APP" "$STAGING/JTweakz-notarization.zip"
+xcrun notarytool submit "$STAGING/JTweakz-notarization.zip" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$APP"
 mkdir -p "$STAGING/image"
-ditto "$APP" "$STAGING/image/Jimmy Tweaks.app"
+ditto "$APP" "$STAGING/image/JTweakz.app"
 ln -s /Applications "$STAGING/image/Applications"
 cp "$PROJECT_ROOT/INSTALL.txt" "$STAGING/image/INSTALL.txt"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-DMG="$DIST_ROOT/Jimmy-Tweaks-$VERSION.dmg"
-hdiutil create -volname "Jimmy Tweaks" -srcfolder "$STAGING/image" -format UDZO -ov "$DMG"
+DMG="$DIST_ROOT/JTweakz-$VERSION.dmg"
+hdiutil create -volname "JTweakz" -srcfolder "$STAGING/image" -format UDZO -ov "$DMG"
 codesign --force --sign "$DEVELOPER_ID_APPLICATION" --timestamp "$DMG"
 xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$DMG"

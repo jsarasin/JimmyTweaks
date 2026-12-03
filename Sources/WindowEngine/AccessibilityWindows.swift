@@ -116,7 +116,7 @@ final class AccessibilityWindows: WindowAccessing, @unchecked Sendable {
         queue.async { [weak self] in
             guard let self = self else { return }
             let result = AXUIElementSetMessagingTimeout(self.system, 0.05)
-            if result != .success { NSLog("Jimmy Tweaks: could not set AX messaging timeout (%d)", result.rawValue) }
+            if result != .success { NSLog("JTweakz: could not set AX messaging timeout (%d)", result.rawValue) }
         }
     }
     private func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {

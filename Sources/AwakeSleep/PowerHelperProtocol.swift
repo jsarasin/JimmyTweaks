@@ -20,7 +20,7 @@ enum PowerHelperIdentity {
               let info = information as? [String: Any], let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
               let certificate = certificates.first,
               (SecCertificateCopySubjectSummary(certificate) as String?)?.hasPrefix("Developer ID Application:") == true else {
-            throw PowerHelperFailure(kind: .incompatible, detail: "Closed-lid support requires a valid Developer ID signed, notarized installation. Reinstall a compatible build; other Jimmy Tweaks features remain available.")
+            throw PowerHelperFailure(kind: .incompatible, detail: "Closed-lid support requires a valid Developer ID signed, notarized installation. Reinstall a compatible build; other JTweakz features remain available.")
         }
     }
     static func requirement(at url: URL) throws -> String {
@@ -29,7 +29,7 @@ enum PowerHelperIdentity {
               SecStaticCodeCheckValidity(code, [], nil) == errSecSuccess,
               SecCodeCopyDesignatedRequirement(code, [], &requirement) == errSecSuccess, let requirement,
               SecRequirementCopyString(requirement, [], &result) == errSecSuccess, let result else {
-            throw PowerHelperFailure(kind: .incompatible, detail: "The app or power helper has an invalid code signature. Rebuild or reinstall Jimmy Tweaks.")
+            throw PowerHelperFailure(kind: .incompatible, detail: "The app or power helper has an invalid code signature. Rebuild or reinstall JTweakz.")
         }
         return result as String
     }

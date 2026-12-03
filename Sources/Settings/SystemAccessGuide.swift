@@ -21,7 +21,7 @@ final class SystemAccessGuide: NSView {
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("\(permission.controlID).guide")
         setAccessibilityElement(true); setAccessibilityRole(.image)
-        setAccessibilityLabel("Example System Settings: \(panelTitle). Enable the Jimmy Tweaks switch. Alex Morgan is a fictional account; this illustration does not show your account or current permission state.")
+        setAccessibilityLabel("Example System Settings: \(panelTitle). Enable the JTweakz switch. Alex Morgan is a fictional account; this illustration does not show your account or current permission state.")
     }
     required init?(coder: NSCoder) { fatalError("Programmatic interface") }
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 205) }
@@ -77,7 +77,7 @@ final class SystemAccessGuide: NSView {
         NSColor(calibratedWhite: dark ? 0.29 : 0.88, alpha: 1).setFill(); NSBezierPath(roundedRect: appRow, xRadius: 7, yRadius: 7).fill()
         let icon = NSRect(x: appRow.minX + 10, y: appRow.midY - 12, width: 24, height: 24)
         appIcon.draw(in: icon.insetBy(dx: -3, dy: -3))
-        text("Jimmy Tweaks", in: NSRect(x: icon.maxX + 8, y: appRow.midY - 9, width: max(60, appRow.width - 111), height: 19), size: 12, weight: .semibold, color: foreground)
+        text("JTweakz", in: NSRect(x: icon.maxX + 8, y: appRow.midY - 9, width: max(60, appRow.width - 111), height: 19), size: 12, weight: .semibold, color: foreground)
         let toggle = NSRect(x: appRow.maxX - 43, y: appRow.midY - 9, width: 32, height: 18)
         NSColor.systemOrange.setFill(); NSBezierPath(roundedRect: toggle, xRadius: 9, yRadius: 9).fill()
         NSColor.white.setFill(); NSBezierPath(ovalIn: NSRect(x: toggle.maxX - 16, y: toggle.minY + 2, width: 14, height: 14)).fill()

@@ -253,7 +253,7 @@ enum WorkerLifecycleTests {
         assert(enclosing.path == app.path)
         do { _ = try PowerHelperSafety.enclosingApp(executable: app.appendingPathComponent("wrong")); assertionFailure("Invalid helper layout accepted") } catch {}
         let running = try PowerHelperSafety.executableURL()
-        assert(running.lastPathComponent == "AwakeSleepFeatureCheck")
+        assert(running.resolvingSymlinksInPath().path == URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path, "Executable resolution identifies the current runner")
         assert(PowerHelperSafety.terminalExitCode(recoveryMayExist: false) == 0)
         assert(PowerHelperSafety.terminalExitCode(recoveryMayExist: true) == 1)
         print("Helper recovery policies passed: safe retirement, persistent timeout disablement, cause-specific approval/signature handling, conservative probes, failed/successful reset, executable resolution, and restart policy.")

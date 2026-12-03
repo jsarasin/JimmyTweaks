@@ -584,7 +584,7 @@ final class SnowStormController {
             queryInFlight = true
             let reanchor = windowReanchorRequested
             windowReanchorRequested = false
-            // Include Jimmy Tweaks' ordinary Settings window, but exclude all
+            // Include JTweakz' ordinary Settings window, but exclude all
             // untitled effect/control surfaces, including gesture overlays.
             let excluded = Set(NSApp.windows.filter { !$0.styleMask.contains(.titled) }.map(\.windowNumber))
             let desktopTop = NSScreen.screens.first?.frame.maxY ?? displays.first?.frame.maxY ?? 0

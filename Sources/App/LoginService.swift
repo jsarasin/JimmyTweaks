@@ -33,7 +33,7 @@ final class LoginService {
         case .enabled: return "Enabled. Login startup is silent and honors Suspend All. Quitting does not change this preference."
         case .requiresApproval: return "Waiting for your approval in System Settings → Login Items."
         case .notFound: return "The system could not find the installed application."
-        case .notRegistered: return "Off. Jimmy Tweaks starts only when you open it."
+        case .notRegistered: return "Off. JTweakz starts only when you open it."
         @unknown default: return "The system returned an unrecognized registration state."
         }
     }
@@ -54,7 +54,7 @@ final class LoginService {
     var available: Bool { false }
     var eligible: Bool { false }
     var enabled: Bool { false }
-    var explanation: String { "Open Jimmy Tweaks from Applications whenever you want to start it." }
+    var explanation: String { "Open JTweakz from Applications whenever you want to start it." }
     func setEnabled(_ enabled: Bool) {}
     func reset() {}
     #endif

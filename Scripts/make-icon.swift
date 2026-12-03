@@ -1,16 +1,21 @@
 import AppKit
 
-// Render the source artwork at every macOS icon size.
+// Render source artwork at every macOS icon size. --brand exports the code-native JTweakz artwork too.
 @main
 struct MakeIcon {
     static func main() throws {
         let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let artworkURL = URL(fileURLWithPath: CommandLine.arguments[2])
-        guard let artwork = NSImage(contentsOf: artworkURL) else {
+        let generated = CommandLine.arguments.dropFirst(3).contains("--brand")
+        guard let artwork = generated ? BrandIcon.applicationImage(size: 1024) : NSImage(contentsOf: artworkURL) else {
             throw NSError(domain: "MakeIcon", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Cannot read \(artworkURL.path)"])
         }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        if generated, let tiff = artwork.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: artworkURL)
+        }
         var bitmaps: [Int: Data] = [:]
         for size in [16, 32, 128, 256, 512] {
             for scale in [1, 2] {

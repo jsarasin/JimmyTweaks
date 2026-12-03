@@ -66,10 +66,10 @@ final class SystemPowerBackend: PowerBackend {
             return "Sleep restoration is unresolved. Power actions are paused; the existing helper and recovery data have been retained. " + (workers.error ?? "")
         }
         if let error = workers.error { return error }
-        guard bundled else { return "Closed-lid helper is unavailable in this build. Use the bundled Jimmy Tweaks application." }
+        guard bundled else { return "Closed-lid helper is unavailable in this build. Use the bundled JTweakz application." }
         switch service.status {
         case .enabled: return "Closed-lid helper approved. Communication is verified when a session starts."
-        case .requiresApproval: return "Approve Jimmy Tweaks in System Settings → General → Login Items & Extensions."
+        case .requiresApproval: return "Approve JTweakz in System Settings → General → Login Items & Extensions."
         case .notFound: return "macOS could not find the closed-lid helper. Use Set Up Closed-Lid Helper to try again with a signed, notarized build."
         case .notRegistered: return "Set up the closed-lid helper to keep a laptop awake with its lid closed. macOS requires a signed, notarized app and administrator approval."
         @unknown default: return "macOS returned an unknown helper status."
@@ -96,7 +96,7 @@ final class SystemPowerBackend: PowerBackend {
     }
     private func assertion(_ type: CFString) throws -> IOPMAssertionID {
         var id: IOPMAssertionID = 0
-        let result = IOPMAssertionCreateWithName(type, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Jimmy Tweaks — Awake & Sleep session" as CFString, &id)
+        let result = IOPMAssertionCreateWithName(type, IOPMAssertionLevel(kIOPMAssertionLevelOn), "JTweakz — Awake & Sleep session" as CFString, &id)
         guard result == kIOReturnSuccess else { throw AwakeSleepError.message("macOS rejected the keep-awake assertion (\(result)).") }
         return id
     }

@@ -95,8 +95,8 @@ final class AwakeSleepController {
             alert.alertStyle = .warning
             alert.messageText = "Closed-Lid Support Unavailable"
             alert.informativeText = error.localizedDescription + (helperSetupFailed
-                ? "\n\nClosed-lid support is permanently disabled until Reset Permissions and Uninstall Workers succeeds. Jimmy Tweaks will not retry setup, including after restarting the app. Ordinary keep-awake sessions are available once sleep restoration is confirmed."
-                : "\n\nUse the recovery instructions above. Other Jimmy Tweaks features remain available.")
+                ? "\n\nClosed-lid support is permanently disabled until Reset Permissions and Uninstall Workers succeeds. JTweakz will not retry setup, including after restarting the app. Ordinary keep-awake sessions are available once sleep restoration is confirmed."
+                : "\n\nUse the recovery instructions above. Other JTweakz features remain available.")
             alert.addButton(withTitle: "OK")
             presentHelperFailure(alert)
         }

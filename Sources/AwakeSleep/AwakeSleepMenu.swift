@@ -22,9 +22,18 @@ final class AwakeSleepMenu: NSObject {
     }
     func append(to menu: NSMenu) {
         choices.removeAll()
-        menu.addItem(NSMenuItem.sectionHeader(title: "Awake & Sleep")); menu.addItem(status); menu.addItem(error)
+        let heading = NSMenuItem.sectionHeader(title: "Awake & Sleep")
+        heading.identifier = NSUserInterfaceItemIdentifier("power.heading")
+        status.identifier = NSUserInterfaceItemIdentifier("power.status")
+        error.identifier = NSUserInterfaceItemIdentifier("power.error")
+        display.identifier = NSUserInterfaceItemIdentifier("power.display")
+        display.representedObject = "awakeSleep.display"
+        cancel.identifier = NSUserInterfaceItemIdentifier("power.cancel")
+        menu.addItem(heading); menu.addItem(status); menu.addItem(error)
         for action in PowerAction.allCases {
             let parent = NSMenuItem(title: action.title, action: nil, keyEquivalent: ""), child = NSMenu()
+            parent.identifier = NSUserInterfaceItemIdentifier("power.\(action.rawValue)")
+            parent.representedObject = "awakeSleep.\(action.rawValue).duration"
             child.autoenablesItems = false
             for minutes in action.presets { addChoice(PowerAction.durationTitle(minutes: minutes), choice: PowerMenuChoice(action, minutes: minutes), to: child) }
             if action == .keepAwake { addChoice("Indefinitely", choice: PowerMenuChoice(action), to: child) }

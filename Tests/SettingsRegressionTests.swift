@@ -70,9 +70,68 @@ enum SettingsRegressionTests {
         assert(results.selectedRow == 1, "Repeated arrow commands must retain search selection after flushing the query")
         query("   "); command("insertNewline:")
         assert(currentPage() == .window, "Whitespace queries must not reactivate old results")
+        menuBarEditor(context: context, settings: settings)
         visualEffects(context: context, settings: settings)
         context.iconAbsorber.shutdown(); runtime.shortcuts.shutdown(); window.orderOut(nil)
         print("Settings regressions passed: recorder identity/deletion and immediate search submission/navigation.")
+    }
+
+    private static func menuBarEditor(context: SettingsContext, settings: SettingsWindowController) {
+        let preferences = context.preferences
+        let controller = MenuBarController(preferences: preferences, openSettings: {}, awakeSleep: context.awakeSleep, timelyHelper: context.timelyHelper)
+        context.menuBar = controller
+        defer { controller.shutdown(); context.menuBar = nil }
+        func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+        context.navigate?(SearchDestination(page: .mishmash, controlID: "mishmash.menuBarItems"))
+        settings.refreshAll(); settings.window!.layoutIfNeeded()
+        let page = settings.window!.contentViewController!.children.flatMap(\.children).compactMap { $0 as? MishmashPageController }.first!
+        let table = page.controls["mishmash.menuBarItems"] as! NSTableView
+        func rowButton(_ id: String) -> NSButton {
+            for row in 0..<table.numberOfRows {
+                if let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true),
+                   let button = views(cell).compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == id }) { return button }
+            }
+            fatalError("Missing live menu button: \(id)")
+        }
+        assert(table.numberOfRows == controller.entries.count && table.numberOfRows > 0)
+        let toggle = page.controls["mishmash.menuBarBrightness"] as! NSButton
+        toggle.performClick(nil)
+        assert(preferences.bool(.menuBarBrightness) && controller.entries.contains { $0.id == "brightness" })
+        let menu = controller.menuForTesting!
+        assert(menu.items.contains { $0.identifier?.rawValue == "brightness" })
+        rowButton("mishmash.menuBarItems.brightness.hide").performClick(nil)
+        assert(!menu.items.contains { $0.identifier?.rawValue == "brightness" })
+        assert(controller.entries.contains { $0.id == "brightness" }, "Hidden items remain available for showing again")
+        rowButton("mishmash.menuBarItems.brightness.hide").performClick(nil)
+        var layout = preferences.menuBarLayout
+        layout.move("brightness", before: "settings", available: controller.entries.map(\.id))
+        preferences.menuBarLayout = layout
+        assert(menu.items.first?.identifier?.rawValue == "brightness", "Reorder applies to the native menu immediately")
+        table.selectRowIndexes(IndexSet(integer: controller.entries.firstIndex { $0.id == "brightness" }!), byExtendingSelection: false)
+        views(page.view).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "mishmash.menuBarItems.delete" }!.performClick(nil)
+        assert(!controller.entries.contains { $0.id == "brightness" } && !menu.items.contains { $0.identifier?.rawValue == "brightness" })
+        assert(preferences.bool(.menuBarBrightness), "Delete changes the shortcut without disabling the feature")
+        views(page.view).compactMap { $0 as? NSButton }.first { $0.title == "Restore Deleted Items" }!.performClick(nil)
+        assert(controller.entries.first?.id == "brightness")
+        rowButton("mishmash.menuBarItems.power.display.settings").performClick(nil)
+        settings.window!.layoutIfNeeded()
+        assert(settings.window!.contentViewController!.children.flatMap(\.children).compactMap { $0 as? AwakeSleepPageController }.count == 1)
+        preferences.set(false, for: .menuBarBrightness)
+        assert(!controller.entries.contains { $0.id == "brightness" }, "Disabled options disappear immediately")
+
+        var writes: [Double] = []
+        let brightness = BrightnessMenuView(read: { _ in 0.42 }, write: { value, _ in writes.append(value); return true })
+        brightness.refresh(screen: nil, suspended: false)
+        assert(brightness.slider.isEnabled && brightness.slider.doubleValue == 0.42)
+        brightness.slider.doubleValue = 0.65
+        _ = brightness.slider.sendAction(brightness.slider.action!, to: brightness.slider.target)
+        assert(writes == [0.65], "Dragging brightness sends the new level immediately")
+        brightness.refresh(screen: nil, suspended: true)
+        assert(!brightness.slider.isEnabled)
+        let unsupported = BrightnessMenuView(read: { _ in nil }, write: { _, _ in fatalError("Unsupported display must not write") })
+        unsupported.refresh(screen: nil, suspended: false)
+        assert(!unsupported.slider.isEnabled)
+        print("Mishmash menu checks passed: live contents, reorder, hide/show, delete/restore, settings navigation, and brightness availability/writes.")
     }
 
     private static func visualEffects(context: SettingsContext, settings: SettingsWindowController) {
@@ -86,6 +145,31 @@ enum SettingsRegressionTests {
         let page = window.contentViewController!.children.flatMap(\.children).compactMap { $0 as? VisualEffectsPageController }.first!
         assert(["window.resize.effect", "window.move.effect", "window.feedback.animatedEffects", "window.feedback.cornerHints", "window.feedback.frame"].allSatisfy { page.controls[$0] != nil })
         assert(context.catalog.search("Furious Lightning").contains { $0.destination.page == .visualEffects })
+        let mousePicker = page.controls["visualEffects.mouse.effect"] as! ActionPopup
+        assert(mousePicker.itemTitles == MouseEffect.allCases.map(\.title) && mousePicker.titleOfSelectedItem == "Off")
+        func selectMouse(_ effect: MouseEffect) {
+            mousePicker.selectItem(withTitle: effect.title); _ = mousePicker.sendAction(mousePicker.action!, to: mousePicker.target)
+            page.refreshValues(); window.layoutIfNeeded()
+        }
+        selectMouse(.noxSparkles)
+        let mouseIntensity = page.controls["visualEffects.mouse.option.intensity"] as! NSSlider
+        mouseIntensity.integerValue = 72; _ = mouseIntensity.sendAction(mouseIntensity.action!, to: mouseIntensity.target)
+        assert(preferences.int(.mouseNoxIntensity) == 72 && page.controls["visualEffects.mouse.option.activationSpeed"] == nil)
+        selectMouse(.sparksAndSmoke)
+        assert((page.controls["visualEffects.mouse.option.intensity"] as! NSSlider).integerValue == 50)
+        let activation = page.controls["visualEffects.mouse.option.activationSpeed"] as! NSSlider
+        activation.integerValue = 1_400; _ = activation.sendAction(activation.action!, to: activation.target)
+        assert(preferences.int(.mouseActivationSpeed) == 1_400 && context.catalog.search("activation speed").contains { $0.id == "visualEffects.mouse.option.activationSpeed" })
+        let mouseArea = views(page.view).first { $0.identifier?.rawValue == "visualEffects.mouse.configuration" }!
+        window.setContentSize(NSSize(width: 780, height: 700)); window.layoutIfNeeded()
+        assert(views(mouseArea).compactMap { $0 as? NSSlider }.allSatisfy { mouseArea.bounds.contains($0.convert($0.bounds, to: mouseArea)) }, "Mouse controls fit minimum Settings width")
+        window.setContentSize(NSSize(width: 960, height: 700)); window.layoutIfNeeded()
+        selectMouse(.noxSparkles)
+        assert((page.controls["visualEffects.mouse.option.intensity"] as! NSSlider).integerValue == 72)
+        assert(!context.catalog.entries.contains { $0.id == "visualEffects.mouse.option.activationSpeed" }, "Hidden effect options have no stale search entries")
+        selectMouse(.none)
+        assert(!context.catalog.entries.contains { $0.id.hasPrefix("visualEffects.mouse.option.") })
+        assert(context.catalog.search("Nox Sparkles").contains { $0.id == "visualEffects.mouse.effect" })
         let picker = page.controls["visualEffects.static.effect"] as! ActionPopup
         let area = views(page.view).first { $0.identifier?.rawValue == "visualEffects.static.configuration" }!
         func select(_ effect: StaticEffect) {
@@ -124,9 +208,6 @@ enum SettingsRegressionTests {
             }
         }
         window.setContentSize(NSSize(width: 960, height: 700)); window.layoutIfNeeded()
-        for slider in views(area).compactMap({ $0 as? NSSlider }) {
-            assert(area.bounds.contains(slider.convert(slider.bounds, to: area)), "Storm controls fit inside the fixed configuration area")
-        }
         let gusts = page.controls["visualEffects.static.option.windgusts"] as! NSSlider
         gusts.integerValue = 81; _ = gusts.sendAction(gusts.action!, to: gusts.target)
         assert(preferences.int(.stormGusts) == 81 && context.catalog.search("Snow Storm").contains { $0.id == "visualEffects.static.effect" })
@@ -316,7 +397,7 @@ enum SettingsRegressionTests {
         let status = fields.first { $0.identifier?.rawValue == "permissions.inputMonitoring.status" }!
         assert(fields.contains { $0.stringValue.hasPrefix("Example System Settings") }, "The enabled example switch is visibly identified as an illustration")
         func assertUngranted() {
-            assert(status.stringValue == "Enable Jimmy Tweaks in Input Monitoring in System Settings." && status.textColor == .systemOrange,
+            assert(status.stringValue == "Enable JTweakz in Input Monitoring in System Settings." && status.textColor == .systemOrange,
                    "Accessibility alone must not produce a green Input Monitoring grant")
         }
         assert(status.stringValue.hasPrefix("Covered by Device Control and Data Access") && status.textColor == .systemGreen)

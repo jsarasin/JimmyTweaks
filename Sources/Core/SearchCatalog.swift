@@ -1,7 +1,7 @@
 import Foundation
 
 enum SettingsPage: String, CaseIterable {
-    case general, permissions, window, visualEffects, iconAbsorber, shortcuts, scripts, recurringScripts, awakeSleep, timelyHelper, logging, about
+    case general, mishmash, permissions, window, visualEffects, iconAbsorber, shortcuts, scripts, recurringScripts, awakeSleep, timelyHelper, logging, about
     var title: String {
         switch self {
         case .timelyHelper: return "Timely Helper"
@@ -14,6 +14,7 @@ enum SettingsPage: String, CaseIterable {
         case .scripts: return "Recurring HTTP"
         case .recurringScripts: return "Recurring Scripts"
         case .general: return "General"
+        case .mishmash: return "Mishmash"
         case .logging: return "Logging"
         case .about: return "About"
         }
@@ -30,6 +31,7 @@ enum SettingsPage: String, CaseIterable {
         case .scripts: return "network"
         case .recurringScripts: return "terminal"
         case .general: return "gearshape"
+        case .mishmash: return "slider.horizontal.3"
         case .logging: return "doc.plaintext"
         case .about: return "info.circle"
         }

@@ -100,7 +100,7 @@ final class ScriptController {
         catch { self.error = error.localizedDescription; changed(); throw error }
     }
     func runNow(_ id: UUID) throws {
-        guard available else { throw ScriptError("Enable Recurring Scripts and resume Jimmy Tweaks before starting a script.") }
+        guard available else { throw ScriptError("Enable Recurring Scripts and resume JTweakz before starting a script.") }
         guard let definition = state.scripts.first(where: { $0.id == id }) else { throw ScriptError("Select a saved script first.") }
         guard !isRunning(id) else { throw ScriptError("This script is already running.") }
         try start(definition); changed()

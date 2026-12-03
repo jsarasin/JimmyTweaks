@@ -99,7 +99,7 @@ final class WorkerLifecycle {
             if others.allSatisfy(\.isTerminated) { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        throw AwakeSleepError.message("An older Jimmy Tweaks instance is still running. Quit it, then reopen this version to finish updating workers.")
+        throw AwakeSleepError.message("An older JTweakz instance is still running. Quit it, then reopen this version to finish updating workers.")
     }
     @MainActor func prepareForLaunch(preparePowerWorker: () async throws -> Void) async {
         preparing = true; defer { preparing = false }
@@ -148,14 +148,14 @@ final class WorkerLifecycle {
                 try power.register()
                 // Registration is not proof that the replacement can answer authenticated XPC.
                 guard power.status == .enabled else {
-                    throw PowerHelperFailure(kind: .approval, detail: "Approve the replacement closed-lid helper in Login Items, then reopen Jimmy Tweaks.")
+                    throw PowerHelperFailure(kind: .approval, detail: "Approve the replacement closed-lid helper in Login Items, then reopen JTweakz.")
                 }
                 try await preparePowerWorker()
             } else if power.status == .notRegistered && defaults.bool(forKey: Self.reinstallKey) {
                 try validateInstallation()
                 try power.register()
                 guard power.status == .enabled else {
-                    throw PowerHelperFailure(kind: .approval, detail: "Approve the replacement closed-lid helper in Login Items, then reopen Jimmy Tweaks.")
+                    throw PowerHelperFailure(kind: .approval, detail: "Approve the replacement closed-lid helper in Login Items, then reopen JTweakz.")
                 }
                 try await preparePowerWorker()
             } else if hasRecoveryJournal() {
@@ -177,7 +177,7 @@ final class WorkerLifecycle {
     private func classify(_ error: Error) -> PowerHelperFailure {
         let typed = error as? PowerHelperFailure
         if power.status == .requiresApproval, typed == nil || typed?.kind == .unavailable {
-            return PowerHelperFailure(kind: .approval, detail: "Approve the closed-lid helper in Login Items, then reopen Jimmy Tweaks to resume any pending update.")
+            return PowerHelperFailure(kind: .approval, detail: "Approve the closed-lid helper in Login Items, then reopen JTweakz to resume any pending update.")
         }
         if let typed { return typed }
         return PowerHelperFailure(kind: .unavailable, detail: error.localizedDescription + " Closed-lid support is disabled until reset.")

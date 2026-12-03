@@ -1,14 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "${1:-}" == --headless ]]; then exec bash "$(dirname "${BASH_SOURCE[0]}")/test.sh" fireplace; fi
+source "$(dirname "${BASH_SOURCE[0]}")/test-support.sh"
+case "${1:-}" in
+    ''|--layering|--performance) ;;
+    *) echo "Usage: Scripts/check-fireplace.sh [--headless|--layering|--performance]" >&2; exit 2 ;;
+esac
 CHECK_ROOT="$PROJECT_ROOT/build/FireplaceCheck"
-mkdir -p "$CHECK_ROOT"
-SOURCES=()
-while IFS= read -r -d '' source; do SOURCES+=("$source"); done < <(find "$PROJECT_ROOT/Sources" -name '*.swift' ! -name main.swift -print0)
-xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -sdk "$(xcrun --show-sdk-path)" \
-    -module-cache-path "$PROJECT_ROOT/build/ModuleCache" -parse-as-library -D TESTING \
-    -framework AppKit -framework MetalKit -framework ImageIO -framework ApplicationServices -framework CoreGraphics \
-    -framework CoreServices -framework ServiceManagement -framework Security -framework ScreenCaptureKit \
-    "${SOURCES[@]}" "$PROJECT_ROOT/Tests/TestSupport.swift" "$PROJECT_ROOT/Tests/FireplaceTests.swift" "$PROJECT_ROOT/Tests/FireplaceFeatureCheck.swift" \
-    -o "$CHECK_ROOT/FireplaceFeatureCheck"
+compile_test "$CHECK_ROOT/FireplaceFeatureCheck" "${APP_SOURCES[@]}" "$PROJECT_ROOT/Tests/TestSupport.swift" "$PROJECT_ROOT/Tests/FireplaceFeatureCheck.swift"
 "$CHECK_ROOT/FireplaceFeatureCheck" "$CHECK_ROOT" "$@"

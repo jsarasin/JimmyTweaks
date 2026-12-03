@@ -89,10 +89,10 @@ final class ShortcutController {
         else { stopPassive() }
         if !available { status = preferences.bool(.suspended) ? "Custom Shortcuts is suspended." : "Custom Shortcuts is switched off or the session is inactive." }
         else if wantsPassive && passiveTap == nil {
-            status = listenGranted ? "Input observation could not start. Use Retry; macOS may require restarting Jimmy Tweaks after a permission change." : "Input observation is unavailable. Review Permissions → Input Monitoring, then retry."
+            status = listenGranted ? "Input observation could not start. Use Retry; macOS may require restarting JTweakz after a permission change." : "Input observation is unavailable. Review Permissions → Input Monitoring, then retry."
         }
         else if eligible.contains(where: { $0.mode == .absorbing }) && !activeReady { status = "Absorbing shortcuts need an available Accessibility input tap. Transparent shortcuts can still operate." }
-        else { status = "Ready. Global shortcuts ignore Jimmy Tweaks’ own windows." }
+        else { status = "Ready. Global shortcuts ignore JTweakz’ own windows." }
         changed()
     }
     func retry() { passiveAttempts = 0; permissions.refresh(); onRetry?() }
@@ -102,7 +102,7 @@ final class ShortcutController {
         if !ready && available && eligible.contains(where: { $0.mode == .absorbing }) {
             status = "Absorbing input was interrupted. Waiting for recovery; use Retry if it remains unavailable."
         }
-        if ready && available { status = wantsPassive && passiveTap == nil ? "Active input is ready. Input Monitoring is needed for Transparent shortcuts." : "Ready. Global shortcuts ignore Jimmy Tweaks’ own windows." }
+        if ready && available { status = wantsPassive && passiveTap == nil ? "Active input is ready. Input Monitoring is needed for Transparent shortcuts." : "Ready. Global shortcuts ignore JTweakz’ own windows." }
         changed()
     }
     func discardReleasedOwnership() {
@@ -250,7 +250,7 @@ final class ShortcutController {
         onNeedsReconcile?(); changed()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self = self, self.testGeneration == token else { return }
-            if !self.testReceived { self.testResult = "No matching input was received. Check permissions, Secure Keyboard Entry, and earlier interceptors. Jimmy Tweaks cannot guarantee access to protected input." }
+            if !self.testReceived { self.testResult = "No matching input was received. Check permissions, Secure Keyboard Entry, and earlier interceptors. JTweakz cannot guarantee access to protected input." }
             self.testID = nil; self.onNeedsReconcile?(); self.changed()
         }
     }

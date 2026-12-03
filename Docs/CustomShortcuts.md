@@ -1,6 +1,6 @@
 # Custom Shortcuts
 
-Custom Shortcuts is a native AppKit module in the existing Jimmy Tweaks agent. It is off by default. Definitions, independent enabled switches, trigger modes, hardware input identities, and ordered action instances persist in the application's existing UserDefaults domain.
+Custom Shortcuts is a native AppKit module in the existing JTweakz agent. It is off by default. Definitions, independent enabled switches, trigger modes, hardware input identities, and ordered action instances persist in the application's existing UserDefaults domain.
 
 ## Use
 
@@ -10,7 +10,7 @@ Custom Shortcuts is a native AppKit module in the existing Jimmy Tweaks agent. I
 4. Add actions from the searchable, categorized picker. Drag rows, or select one and use Up/Down. Select a Delay to edit its decimal seconds or logarithmic slider (0.001–60 seconds).
 5. **Test Shortcut** observes the selected enabled shortcut for ten seconds without running its actions. Switch to another application to test keyboard input. A timeout reports that no input was received; success establishes receipt, not priority over other applications.
 
-Empty definitions are allowed and stay inactive. Settings can be closed while shortcuts operate. Keyboard shortcuts ignore Jimmy Tweaks when it is active. Mouse shortcuts use the frontmost hit window's number to identify Jimmy Tweaks windows, and release activation retains the original press identity.
+Empty definitions are allowed and stay inactive. Settings can be closed while shortcuts operate. Keyboard shortcuts ignore JTweakz when it is active. Mouse shortcuts use the frontmost hit window's number to identify JTweakz windows, and release activation retains the original press identity.
 
 ## Input and permissions
 
@@ -28,7 +28,7 @@ Apple documents the distinction between a [passive listener](https://developer.a
 
 Each shortcut has one independent cancellable task. Different shortcuts can overlap; a second invocation of a running shortcut is rejected. Actions within a task always complete sequentially, and failure or cancellation prevents subsequent actions. Removing or disabling a shortcut cancels its task. Master Suspend, module disable, session loss, or complete loss of input permission cancels all tasks.
 
-Escape cancels every running task and pending dispatch, including while Jimmy Tweaks is active or recording. It is passed through by the shortcut router. One nonactivating floating message reads **Scripts canceled due to Escape key**, then disappears. Suspend/disable cancellation does not display this message.
+Escape cancels every running task and pending dispatch, including while JTweakz is active or recording. It is passed through by the shortcut router. One nonactivating floating message reads **Scripts canceled due to Escape key**, then disappears. Suspend/disable cancellation does not display this message.
 
 Delay uses cancellable `Task.sleep`. Screen selection invokes only `/usr/sbin/screencapture -i -s -c`; it creates no output file or custom overlay. It waits for the initiating mouse button's physical release, awaits process completion, and verifies a new image on the clipboard. Cancellation or utility failure stops the sequence. Native selections are serialized when concurrent sequences reach screenshot actions; the sequences otherwise remain independent. New shortcut and Window Move & Resize gesture admission is paused during screenshot selection to avoid recursion. Cancellation terminates only the owned utility process, with bounded escalation if termination fails. Operating-system operations may take time to acknowledge termination.
 

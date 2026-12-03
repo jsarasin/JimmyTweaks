@@ -1,0 +1,69 @@
+{
+  "mode": "Built-in image_gen",
+  "assets": [
+    {
+      "id": "star-candle",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A cartoon nighttime star person wearing striped blue pyjamas and slippers, holding an old-fashioned brass night candle in a saucer, looking sternly toward the viewer."
+    },
+    {
+      "id": "judging-sheep",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A lineup of five fluffy sheep in nightcaps, looking directly at the viewer with comically judgmental raised eyebrows."
+    },
+    {
+      "id": "moon-nightcap",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A crescent moon person wearing a long blue nightcap, arms folded, looking sternly toward the viewer."
+    },
+    {
+      "id": "owl-clock",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A wise owl in pyjamas holding an old-fashioned alarm clock, with a firm unimpressed expression."
+    },
+    {
+      "id": "bear-pillow",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A brown bear in blue pyjamas carrying a big soft pillow, pointing toward bedtime with a firm expression."
+    },
+    {
+      "id": "rabbit-teeth",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A rabbit in pyjamas brushing its teeth, looking at the viewer with a raised eyebrow."
+    },
+    {
+      "id": "cat-slippers",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A cat sitting protectively behind a pair of bedroom slippers, giving the viewer an unimpressed stare."
+    },
+    {
+      "id": "fox-laptop",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A fox in pyjamas decisively closing a laptop, looking directly at the viewer."
+    },
+    {
+      "id": "raccoon-phone",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A raccoon in pyjamas putting a phone into a bedside drawer, looking sternly at the viewer."
+    },
+    {
+      "id": "hedgehog-blanket",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A hedgehog tucked under a cozy blue blanket, giving the viewer a sleepy but judgmental look."
+    },
+    {
+      "id": "badger-bottle",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A badger in a nightcap holding a hot-water bottle, with raised eyebrows and a firm bedtime expression."
+    },
+    {
+      "id": "sleepy-cloud",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: An anthropomorphic sleepy cloud in a nightcap with folded arms, looking unimpressed at the viewer."
+    },
+    {
+      "id": "penguin-duvet",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A penguin carrying an oversized soft duvet to bed, looking at the viewer with stern raised eyebrows."
+    },
+    {
+      "id": "tortoise-bed",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: A tortoise in slippers heading toward a little bed, looking back at the viewer as if to say hurry up."
+    },
+    {
+      "id": "stern-clock",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: An anthropomorphic old-fashioned alarm clock wearing a nightcap, hands on hips, looking sternly at the viewer."
+    },
+    {
+      "id": "pillow-person",
+      "prompt": "Use case: illustration-story. Asset type: bedtime reminder illustration for a native macOS app. Style: polished hand-painted cartoon, rounded expressive shapes, clean dark navy outlines, soft textured shading, midnight blue and warm candlelight gold accents. Comically stern, charming but not sugary. One isolated composition, full subject entirely visible with generous padding. Landscape 3:2 composition, 1536x1024 pixels. Genuinely transparent background, no background scene, no text, no letters, no watermark. Subject: An anthropomorphic pillow character in slippers pointing decisively toward a small cozy bed, with a stern expression."
+    }
+  ]
+}

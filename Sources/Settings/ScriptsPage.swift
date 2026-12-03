@@ -134,7 +134,7 @@ final class ScriptsPageController: SettingsPageController, NSTableViewDataSource
 
     override func build() {
         let module = card("HTTP Requests")
-        add(UI.caption("Send HTTP/API requests manually or on a schedule while Jimmy Tweaks runs. Closing Settings keeps schedules active. Quit cancels all requests and timers. Missed runs are skipped."), to: module)
+        add(UI.caption("Send HTTP/API requests manually or on a schedule while JTweakz runs. Closing Settings keeps schedules active. Quit cancels all requests and timers. Missed runs are skipped."), to: module)
         moduleToggle.setButtonType(.switch); add(moduleToggle, to: module); add(status, to: module)
         metadata(moduleToggle, id: "scripts.enabled", label: "Enable Recurring HTTP", description: "Enable HTTP requests and scheduling. Suspend All pauses requests.", keywords: ["HTTP", "API", "recurring", "reoccurring", "scripts", "webhook"])
         metadata(status, id: "scripts.status", label: "Request Status", description: "Current scheduling, suspension, and storage status.", keywords: ["running", "error", "paused"])

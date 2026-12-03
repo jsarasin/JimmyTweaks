@@ -74,7 +74,7 @@ enum PermissionTests {
                     check(notice.0 == "Permissions Not Approved")
                     let lines = notice.1.components(separatedBy: "\n").filter { $0.hasPrefix("• ") }
                     check(lines == expected.map { "• \($0.title)" })
-                    check(notice.1.contains("Open Permissions in Jimmy Tweaks"))
+                    check(notice.1.contains("Open Permissions in JTweakz"))
                 }
                 trusted.toggle(); listening.toggle(); recording.toggle()
                 permissions.refresh(); permissions.refresh()

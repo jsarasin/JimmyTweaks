@@ -38,7 +38,7 @@ struct ModuleIconAppearance: Equatable {
 enum ModuleIcons {
     static func image(for page: SettingsPage, appearance a: ModuleIconAppearance) -> NSImage {
         let image = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { _ in
-            let hues: [SettingsPage: CGFloat] = [.general: 0.59, .permissions: 0.33, .window: 0.54, .visualEffects: 0.77,
+            let hues: [SettingsPage: CGFloat] = [.general: 0.75, .mishmash: 0.27, .permissions: 0.33, .window: 0.70, .visualEffects: 0.77,
                 .iconAbsorber: 0.93, .shortcuts: 0.12, .scripts: 0.57, .recurringScripts: 0.07, .awakeSleep: 0.66, .timelyHelper: 0.39, .logging: 0.46, .about: 0.65]
             let color = NSColor(calibratedHue: hues[page] ?? 0.6, saturation: 0.75, brightness: 0.95, alpha: 1)
             let tile = NSBezierPath(roundedRect: NSRect(x: 4, y: 4, width: 56, height: 56), xRadius: 16, yRadius: 16)
@@ -87,6 +87,11 @@ enum ModuleIcons {
                 let p = NSBezierPath(); p.move(to: NSPoint(x: x, y: y)); p.curve(to: NSPoint(x: x + 12, y: y + 1), controlPoint1: NSPoint(x: x + 3, y: y - 7), controlPoint2: NSPoint(x: x + 10, y: y - 5)); p.lineWidth = 2.2; p.lineCapStyle = .round; p.stroke()
             }
             switch page {
+            case .mishmash:
+                for (y, x) in [(CGFloat(20), CGFloat(25)), (32, 41), (44, 30)] {
+                    line([NSPoint(x: 16, y: y), NSPoint(x: 48, y: y)], width: 2)
+                    box(x - 3, y - 4, 6, 8, radius: 2)
+                }
             case .timelyHelper:
                 oval(17, 15, 30, 32)
                 box(27, 49, 10, 5, radius: 2)
@@ -98,9 +103,15 @@ enum ModuleIcons {
                 line([NSPoint(x: 32, y: 40), NSPoint(x: 32, y: 31), NSPoint(x: 40, y: 27)])
                 line([NSPoint(x: 45, y: 49), NSPoint(x: 54, y: 49), NSPoint(x: 45, y: 41), NSPoint(x: 54, y: 41)], width: 2)
             case .general:
-                oval(17, 17, 30, 30)
-                for i in 0..<8 { let angle = CGFloat(i) * .pi / 4; line([NSPoint(x: 32 + cos(angle) * 17, y: 32 + sin(angle) * 17), NSPoint(x: 32 + cos(angle) * 21, y: 32 + sin(angle) * 21)], width: 5) }
-                eyes(25, 32); smile(26, 27)
+                let glass = NSBezierPath()
+                glass.move(to: NSPoint(x: 27, y: 48)); glass.line(to: NSPoint(x: 27, y: 37))
+                glass.line(to: NSPoint(x: 17, y: 20)); glass.curve(to: NSPoint(x: 21, y: 15), controlPoint1: NSPoint(x: 15, y: 17), controlPoint2: NSPoint(x: 17, y: 15))
+                glass.line(to: NSPoint(x: 43, y: 15)); glass.curve(to: NSPoint(x: 47, y: 20), controlPoint1: NSPoint(x: 47, y: 15), controlPoint2: NSPoint(x: 49, y: 17))
+                glass.line(to: NSPoint(x: 37, y: 37)); glass.line(to: NSPoint(x: 37, y: 48))
+                glass.lineWidth = 3; glass.lineJoinStyle = .round; glass.stroke()
+                line([NSPoint(x: 25, y: 49), NSPoint(x: 39, y: 49)])
+                line([NSPoint(x: 23, y: 28), NSPoint(x: 41, y: 28)], width: 2)
+                eyes(26, 22); oval(30, 54, 4, 4, fill: true); oval(40, 53, 2, 2, fill: true)
             case .permissions:
                 box(18, 16, 29, 26)
                 let shackle = NSBezierPath(); shackle.move(to: NSPoint(x: 24, y: 42)); shackle.line(to: NSPoint(x: 24, y: 47)); shackle.curve(to: NSPoint(x: 42, y: 47), controlPoint1: NSPoint(x: 24, y: 59), controlPoint2: NSPoint(x: 42, y: 59)); shackle.line(to: NSPoint(x: 42, y: 42)); shackle.lineWidth = 3; shackle.stroke()

@@ -51,7 +51,7 @@ final class IconAssertionClient {
         #if TESTING
         url = executableForTesting ?? url
         #endif
-        guard FileManager.default.isExecutableFile(atPath: url.path) else { fail("The bundled Icon Absorber service is missing. Rebuild or reinstall Jimmy Tweaks."); return }
+        guard FileManager.default.isExecutableFile(atPath: url.path) else { fail("The bundled Icon Absorber service is missing. Rebuild or reinstall JTweakz."); return }
         let task = Process(), stdin = Pipe(), stdout = Pipe()
         task.executableURL = url; task.standardInput = stdin; task.standardOutput = stdout; task.standardError = FileHandle.nullDevice
         let token = UUID(); launchToken = token
@@ -74,7 +74,7 @@ final class IconAssertionClient {
         task.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, self.launchToken == token else { return }
-                self.fail("The visibility service exited. Other Jimmy Tweaks features continue running.")
+                self.fail("The visibility service exited. Other JTweakz features continue running.")
             }
         }
         do { try task.run() }

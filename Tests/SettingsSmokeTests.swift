@@ -1,33 +1,16 @@
 import AppKit
 
-@main struct UISmoke {
-    static func main() throws {
-        setbuf(stdout, nil)
-        if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--shutdown-child" {
-            signal(SIGTERM, SIG_IGN)
-            try Data().write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
-            Thread.sleep(forTimeInterval: 30)
-            return
-        }
-        let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
-        let root = URL(fileURLWithPath: CommandLine.arguments[1]); try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+/// Settings integration only; feature suites are selected by NativeTests.
+enum SettingsSmokeTests {
+    static func run(root: URL) throws {
+        let app = NSApplication.shared
         let prefs = PreferenceStore(defaults: MemoryDefaults()); prefs.set(true, for: .suspended)
         let permissions = PermissionCoordinator(), logger = FileLogger(directory: root.appendingPathComponent("logs"), maintenance: false)
         let runtime = RuntimeCoordinator(preferences: prefs, permissions: permissions, logger: logger)
         let context = SettingsContext(preferences: prefs, permissions: permissions, runtime: runtime, logger: logger, login: LoginService(preferences: prefs))
-        EngineTests.run(logger: logger)
-        PermissionTests.run()
-        AwakeSleepTests.run(logger: logger)
-        try TimelyHelperTests.run(logger: logger, root: root.appendingPathComponent("timely-helper"))
-        ShortcutTests.run(logger: logger)
-        try ScriptTests.run(root: root.appendingPathComponent("scripts"))
-        try RequestTests.run(root: root.appendingPathComponent("requests"))
-        SettingsRegressionTests.run(logger: logger)
-        IconAbsorberPreviewTests.run(logger: logger)
-        try SnowStormTests.run(root: root)
-        try ChristmasTests.run(root: root)
-        try FireplaceTests.run(root: root)
-        try DesktopInteractionTests.run(logger: logger, root: root)
+        let menuBar = MenuBarController(preferences: prefs, openSettings: {}, awakeSleep: context.awakeSleep, timelyHelper: context.timelyHelper)
+        context.menuBar = menuBar
+        defer { menuBar.shutdown() }
         let controller = SettingsWindowController(context: context)
         guard let window = controller.window else { fatalError("Settings window missing") }
         window.layoutIfNeeded()
@@ -43,6 +26,10 @@ import AppKit
             assert(window.contentViewController is NSSplitViewController)
             try snapshot(page.rawValue)
         }
+        prefs.set(true, for: .menuBarBrightness)
+        context.navigate?(SearchDestination(page: .mishmash, controlID: "mishmash.menuBarItems")); settle()
+        try snapshot("mishmash-menu-editor")
+        prefs.set(false, for: .menuBarBrightness)
         var demo = ShortcutDefinition(); demo.name = "Selection to Clipboard"
         demo.combination = ShortcutCombination(input: .key, code: 28, modifiers: (1 << 20) | (1 << 17), keyLabel: "8")
         demo.actions = [ShortcutActionInstance(actionID: "builtin.delay", parameters:["seconds":"0.25"]), ShortcutActionInstance(actionID:"builtin.screenshot.clipboard")]
@@ -93,7 +80,7 @@ import AppKit
         assert(context.catalog.search("move threshold").contains { $0.id == "window.move.threshold" })
         assert(context.catalog.search("HTTP API").contains { $0.destination.page == .scripts })
         assert(context.catalog.search("menu bar").contains { $0.destination.page == .iconAbsorber })
-        assert(SettingsPage.allCases.map(\.title) == ["General", "Permissions", "Window Move & Resize", "Visual Effects", "Icon Absorber", "Custom Shortcuts", "Recurring HTTP", "Recurring Scripts", "Awake & Sleep", "Timely Helper", "Logging", "About"])
+        assert(SettingsPage.allCases.map(\.title) == ["General", "Mishmash", "Permissions", "Window Move & Resize", "Visual Effects", "Icon Absorber", "Custom Shortcuts", "Recurring HTTP", "Recurring Scripts", "Awake & Sleep", "Timely Helper", "Logging", "About"])
         assert(window.titlebarAccessoryViewControllers.isEmpty, "The redundant top status strip is removed")
         context.navigate?(SearchDestination(page: .general, controlID: "")); settle()
         let generalViews = views(window.contentView!)
@@ -107,7 +94,7 @@ import AppKit
         assert(!generalViews.contains { $0 is SystemAccessGuide }, "Permission guidance moved out of General")
         assert(!generalViews.compactMap { $0 as? NSTextField }.contains { ["BACKGROUND AGENT", "Diagnostics", "UI Stub", "UTILITIES", "APPLICATION"].contains($0.stringValue) })
         assert(generalViews.compactMap { $0 as? NSSearchField }.first!.frame.height >= 30, "Sidebar Search matches the taller system control")
-        // Module links navigate inside Jimmy Tweaks; they never open system dialogs.
+        // Module links navigate inside JTweakz; they never open system dialogs.
         prefs.shortcuts = [demo]
         for (source, entry) in [(SettingsPage.window, PermissionEntry.accessibility), (.iconAbsorber, .accessibility), (.iconAbsorber, .screenRecording), (.shortcuts, .accessibility), (.shortcuts, .inputMonitoring), (.shortcuts, .screenRecording)] {
             context.navigate?(SearchDestination(page:source, controlID:"")); settle()
@@ -143,7 +130,7 @@ import AppKit
 
         prefs.shortcuts = []
         let mark = MenuBarController.makeIcon()
-        assert(mark.isTemplate && mark.size == NSSize(width: 20, height: 20), "Celtic J adapts to the menu bar appearance")
+        assert(mark.isTemplate && mark.size == NSSize(width: 20, height: 20), "potion flask adapts to the menu bar appearance")
         assert(context.catalog.search("not-a-setting-349138").isEmpty)
         context.navigate?(SearchDestination(page: .window, controlID: "window.move.threshold")); settle()
         if let field = views(window.contentView!).first(where: { $0.identifier?.rawValue == "window.move.threshold" }) as? NSTextField {

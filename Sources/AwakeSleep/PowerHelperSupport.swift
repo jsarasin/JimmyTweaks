@@ -60,7 +60,7 @@ enum PowerHelperSafety {
         for _ in 0..<4 { app.deleteLastPathComponent() }
         guard app.pathExtension == "app",
               app.appendingPathComponent("Contents/Library/HelperTools/AwakeSleepHelper").path == executable.path else {
-            throw AwakeSleepError.message("The helper is not inside a Jimmy Tweaks app bundle.")
+            throw AwakeSleepError.message("The helper is not inside a JTweakz app bundle.")
         }
         return app
     }

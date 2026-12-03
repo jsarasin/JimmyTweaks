@@ -1,5 +1,13 @@
 # Jimmy Tweaks — Validation Record
 
+## Mouse movement effects — December 2, 2026
+
+- `Scripts/test.sh core`: **1,575 / 1,575** focused checks passed, including seeded trail simulation, speed activation/release, swept emission, expiration, preference repair, discontinuity handling, and the 600-particle limit.
+- `Scripts/test.sh settings desktop`: passed with native desktop access. Mouse checks cover the selector and saved contextual controls, search metadata, independent click-through surfaces, negative-coordinate displays, pause/resume, screen changes, idle sampling, and shutdown. The desktop group also passed again after the final sprite brightness adjustment.
+- `Scripts/build.sh Development`: passed using the configured local signing identity; helper and application signature verification passed.
+- Inspected the provided Nox clip and the generated Retina dark/light preview at `build/Tests/Run.RR3OSB/desktop/mouse-effects-dark-and-light.png`. The preview places Nox Sparkles above Sparks & Smoke, with dark backgrounds on the left and light backgrounds on the right.
+- Still manual: mixed-DPI physical monitor transitions, visibility through actual Space/full-screen transitions, and sustained live CPU/GPU measurements. Synthetic display geometry and overlay collection behavior are covered by native checks; these are not a substitute for those hardware/session checks.
+
 Checks performed: October 29, 2026. Delivery packaged: October 30, 2026. All application builds and test runs were deferred until the initial implementation was in place, as requested.
 
 ## Environment
@@ -491,3 +499,142 @@ Validation passed:
 - Optimized Release build; project source membership; property lists; shell syntax; whitespace; source credential-pattern scan; strict app and individual helper signatures; arm64 architecture; stable `local.jimmytweaks.app` identity; ZIP integrity; SHA-256; and extracted-app version/signature/installation-note verification passed.
 
 The downloadable ZIP and `SHA256SUMS.txt` are in `dist/0.5.3/`. The app remains explicitly ad-hoc signed, not Developer ID signed or notarized. Real hardware sleep/closed-lid behavior, signed daemon approval/replacement, full-screen/multiple-display notification placement, and VoiceOver remain manual acceptance checks. The native pointer-routing fixture observed a foreign foreground surface and exercised safe rejection; owned-window frame transactions are covered independently. Tests did not grant permissions, register workers, change real output volume, perform real power actions, or remove user data.
+
+### Test audit and targeted execution — November 30, 2026
+
+Consolidated the native launchers into one selectable runner; Settings smoke no longer invokes every feature. `Scripts/test.sh` now requires groups (or explicit `all`); aliases route to the same group, selections are deduplicated, and shared compiler setup caches unchanged binaries. Removed assertion-free Terminal diagnostics and repeated slider-containment assertions. Replaced coarse geometry sampling with exact boundary/corner/interior probes and a smaller seeded sample: core checks decreased from 7,745 to 1,553. Distinct failure/recovery, permissions, audio restoration, lifecycle, and graphics coverage was retained. GPU/layering/performance checks remain opt-in. Audit details and the group map are in `Tests/README.md`.
+
+Scoped validation: core (1,553 checks), source boundaries, runner help/invalid-input/deduplication behavior, shell syntax, and Swift fixture parsing passed. Timely and Settings passed through the shared runner. Consolidated Awake & Sleep/worker/degraded-settings, desktop (114 checks plus native callback checks), and fireplace (87 checks plus moved Settings controls) passed. Moving async worker checks into the runner exposed a main-run-loop issue; the runner now pumps async work while keeping subsequent AppKit checks on the synchronous main thread. No full regression or GPU/performance run was repeated after the audit.
+
+### Timely inline schedule and completion estimates — November 30, 2026
+
+The J menu expands inline with a darker rounded inset, left-hand disclosure arrow, grey past activities, current/upcoming durations and projected clock times, and a completion estimate. Clicking the header or the current expanded activity contracts the schedule without advancing it; Skip remains separate. Long schedules scroll. Settings shows the active schedule’s completion, or the selected valid draft’s finish if started now; paused estimates explicitly assume resume now. Paused menu projections refresh only while the dropdown is open.
+
+After the test audit, only `Scripts/test.sh timely` was run for the final UI update; it passed, including native dropdown resizing without dismissal, current-row collapse, bounded long schedules, projection stability, pause/resume, skip/completion, and Settings completion text. Final artifacts: `build/Tests/Run.20Wly3/timely/`. Inspected the native expanded-dropdown and full editor renders, copied to `build/Previews/TimelyHelper/`. Shell syntax and whitespace checks passed. No full-suite, GPU, performance, packaging, or installation run was performed for this UI update.
+
+Timely schedule display refinement: retained the small grey duration beneath the title, moved the projected clock time into a separate right-aligned grey field, formatted clocks as h:mm AM/PM without seconds or prefixes, and removed the inset outline. Only `Scripts/test.sh timely` was run; it passed. Native renders: `/Users/james/Code/JimmyTweaks/build/Tests/Run.NklCYK/timely/`, with refreshed previews in `build/Previews/TimelyHelper/`.
+
+
+### Timely notification snooze and finish time — November 30, 2026
+
+Added popup-only Snooze controls with 1m, 5m (default), and 10m choices, plus the whole schedule’s projected completion time. Snoozing holds the finished activity and preserves the continuation’s elapsed progress, shifting only the active run. Completion cards can also be snoozed. Saved templates and the Settings editor remain unchanged.
+
+`Scripts/test.sh timely` passed with desktop access. Checks cover each duration, repeated snoozes, exact completion shifts, sleep/manual pause, Skip/Stop/restart, completion-card snoozing, delayed-tick coalescing, stale popup actions, unchanged saved bytes, and unchanged Settings draft/duration controls. Native transition and completion renders were inspected in `build/Tests/Run.iuISBC/timely/` and copied to `build/Previews/TimelyHelper/`. Whitespace checks passed. No full-suite, packaging, or installation run was performed for this change.
+
+### Xcode local launch repair — December 1, 2026
+
+The installed 0.5.3 (8) app aborted before AppDelegate startup. The December 1
+crash reports identify `DYLD`, `Library missing`, and a library-validation
+rejection of `JimmyTweaks.debug.dylib` because the loading executable and library
+have no acceptable matching Team ID. Both were signed with the self-signed
+Jimmy Tweaks Local Development certificate; strict signature verification alone
+passed and did not detect this runtime restriction. The bundle was arm64, its
+executable and plist paths were correct, its minimum OS was compatible, and no
+quarantine attribute was present. The local app is not Developer ID signed or
+notarized and Gatekeeper assessment rejects it; this repair does not change
+distribution signing or Gatekeeper policy.
+
+Set `ENABLE_DEBUG_DYLIB = NO` in both Xcode target configurations, keeping
+Hardened Runtime and the existing certificate. The executable now contains the
+application code directly. README and LocalDevelopment document the fix, the
+preview-support tradeoff, and Build/Run/install behavior. No app runtime,
+preferences, privacy approvals, helpers, or installer logic were edited.
+
+Build and bundle checks: clean Development and Release Xcode builds passed in
+`build/LaunchFix-Xcode`; no debug/preview dylibs are generated, and the
+Development executable has no debug-dylib load dependency. The existing local
+updater's verifier accepted both products and their two helpers. Project plist,
+source boundaries (`Scripts/test.sh boundaries`), and whitespace checks passed.
+Build logs: `build/launch-fix-xcode.log` and `build/launch-fix-release.log`.
+
+Installation and launch checks: compiled the existing LocalUpdater and used it
+to install the verified Xcode Development product to `/Applications/Jimmy
+Tweaks.app` without a permission reset. It reported successful replacement and
+launch. NSRunningApplication confirmed that exact installed path, completed
+launch, and accessory activation policy. The application log recorded a
+deliberate launch and running window gestures. Reopening the installed path
+made Jimmy Tweaks the foreground application with its 960×998 Settings window
+onscreen; it remained running on subsequent checks, with no new crash report.
+Installed strict/deep signature verification passed. Evidence:
+`build/launch-fix-install.log` and `build/launch-fix-running.log`.
+
+The app intentionally has no Dock icon; its J status item is preference
+controlled, and deliberate launches/reopens show Settings. Xcode's only shell
+build phases build the two helpers. There is no post-build or scheme install
+action: Build does not install, Run launches the build product, and
+`Scripts/update-local.sh` builds, installs, and reopens the Applications copy.
+
+
+### Timely activity drag-and-drop and context menu — December 1, 2026
+
+Removed the activity reorder arrows, retained the compact removal button, and added local row dragging with animated neighboring rows, a floating row preview, and an accent insertion line. Draft order changes only on a valid drop. Right-click during dragging, Escape, dropping outside the visible table, losing key-window status, or detaching the page cancels. Idle row context menus offer Duplicate and Delete; duplication preserves all activity properties with a fresh UUID immediately below the original. Editor changes remain independent of active playback and saved schedules.
+
+`TEST_ROOT="$PWD/build/ActivityEditorTests" bash Scripts/test.sh timely` passed. Added native AppKit checks cover preview isolation and rendering, moves in both directions, return-to-origin, right-click/Escape/outside cancellation through the pointer tracking loop, ordinary click-to-edit, context targeting, duplicate identity/properties, deleting the last activity, and edge scrolling of long schedules. Input checks invoke the table's event tracking directly, following the existing native harness rather than depending on application activation. Native artifacts: `/Users/james/Code/JimmyTweaks/build/ActivityEditorTests/Run.sjZzYP/timely/`; inspected the drag render. `bash Scripts/build.sh Development` and strict app/helper signature verification passed. No full-suite, packaging, or installation run was performed for this change.
+
+### Menu bar volume event routing — December 1, 2026
+
+Reproduced scroll and middle-button events reaching the system menu bar host without reaching the application's transparent status-button overlay. The existing tests invoked overlay callbacks directly and missed this routing failure. Replaced the overlay with local and global mouse-only event monitors that share one handler and check the native button's current screen bounds. Left/right clicks retain native handling. Disabling, suspending, hiding the icon, and shutdown remove both monitors and clear pending input state. Audio device access and serialized writes are unchanged.
+
+`Scripts/test.sh desktop` passed with native display access, including local monitor delivery, external-event screen coordinates, off-icon rejection, paired middle clicks, feedback, and observer lifecycle. Source boundary checks and `git diff --check` passed. A separate temporary native status-item fixture received one mute callback and one volume callback from actual system-routed mouse events with no overlay. That fixture restored the pointer and used print-only callbacks; neither it nor the regression suite changed real audio settings. The sandbox-only desktop run could not complete because macOS display services were unavailable; the native-access run completed successfully. The installed application was not replaced or restarted.
+
+
+### Animated menu bar volume display — December 1, 2026
+
+Successful J-icon scroll and middle-click actions now show the volume percentage or `(Mute)` beside the J, smoothly resizing the native status item over 180 ms. Each result restarts a two-second timeout; expiry restores the latest Timely countdown or square icon. Common-mode timers keep feedback working during native menu tracking. Reduce Motion resizes immediately. Disabling controls, suspension, hiding, and shutdown cancel feedback and animation, and stale queued results cannot revive it. Audio failures keep their existing tooltip/accessibility reporting.
+
+The native desktop suite passed with fixture-only audio, including repeated-adjustment timeout resets, expiry during menu tracking, countdown restoration and animated replacement, interrupted-collapse reversal, Reduce Motion, unavailable-volume fallback, failures, and lifecycle cancellation. Inspected native percentage, mute, and normal icon captures in `build/Tests/Run.riLe4B/desktop/`; final desktop artifacts are in `build/Tests/Run.VoD1mq/desktop/`. The Timely suite passed; an existing native dropdown expansion assertion failed once during the final combined run and passed on a standalone `Scripts/test.sh timely` rerun. The sandbox-only attempt could not access native menu bar services; native-access runs compiled and exercised the AppKit status item. `git diff --check` passed. No real output volume was changed, and the installed application was not replaced or restarted.
+
+### Mishmash and native monitor audio — December 2, 2026
+
+Added Mishmash directly below General, with a distinct native slider icon. Moved menu-bar scroll-volume and middle-click mute controls there without changing the existing stored preference. Added a separate opt-in native DDC monitor-volume switch, automatic unique output-name matching against each external service's EDID, checksummed VCP 0x62 reads/writes, reported-maximum scaling, saved-volume mute, physical-identity checks, and cancellation on output/configuration changes. The serial worker combines adjacent same-direction pending scroll requests while preserving mute/direction ordering. Native controls retain precedence; Timely notification audio retains its existing backend. Bundled the MonitorControl MIT notice in command-line and Xcode builds.
+
+The Development application build passed with disposable ad-hoc signing. Desktop and Settings suites passed with native display access, including fake-hardware DDC protocol/scaling/mute/error tests, slow-read coalescing and cancellation tests, Mishmash controls/search/sidebar placement, all 13 Settings pages, and existing status feedback. Inspected `build/Tests/Run.qmCNh8/desktop/mishmash-and-sidebar.png`. The combined run subsequently encountered the previously recorded Timely native dropdown growth assertion; standalone `Scripts/test.sh timely` passed in `build/Tests/Run.dOmfM9/`. Sandbox-only native checks cannot provide the required desktop/CoreAudio services. Source boundary checks, Xcode project plist validation, and `git diff --check` passed.
+
+A temporary read-only native diagnostic matched the current CoreAudio output, LG HDR 4K, directly to its DDC service and read volume 8/100. Initial ancestor-based registry discovery failed on this machine; the final implementation reads identification from the DDC service's own EDID and does not infer associations from registry traversal order. No real volume/mute changes were made. Physical volume adjustment, mute, sleep/wake, and reconnection remain live acceptance checks. The installed application was not replaced or restarted; the disposable built app is `build/Development/Jimmy Tweaks.app`.
+
+## December 2, 2026 — Bed time nag
+
+- Added one-night bedtime reminders independent of Timely schedule playback, with immediate activation, a configurable repeat interval and morning cutoff, persisted snooze/deadline state, and sound using the shared Timely selection and volume.
+- `Scripts/test.sh timely settings boundaries` passed with desktop access. The final popup keyboard/contrast changes and activity-fixture scroll adjustment were verified with another passing `Scripts/test.sh timely` run.
+- Bedtime regressions cover evening/early-morning cutoffs, historical DST gaps/repeated hours, cutoff edits, restart and expiration, coalesced availability recovery, stale callbacks, all snoozes, schedule popup priority, shared audio selection/cancellation, Settings controls, and keyboard snoozing without initial focus theft.
+- Validated 128 unique messages (32 with source attribution), independent shuffle bags, and 16 distinct transparent 1536 × 1024 illustrations. Inspected the artwork sheet, native popup, and top-of-page Settings rendering.
+- Disposable ad hoc app build passed deep/strict code-signature verification, with all 16 bundled artwork files matching the source assets. Project plist validation and `git diff --check` passed.
+- Native tests require desktop access; sandboxed AppKit cannot enumerate displays. The configured local signing identity likewise requires access outside the sandbox.
+- Final normal signed Development build passed using `Jimmy Tweaks Local Development` with an isolated build root at `build/BedtimeNagSigned`. Xcode project source/resource membership was also checked for all four new Swift files and the artwork folder.
+
+## December 2, 2026 — One-minute snooze and deployment
+
+- Bedtime's main button now says **One more minute!** and snoozes for one minute. The integrated dropdown includes **1m**, **5m**, **10m**, **30m**, and **1h**; the controller accepts every listed duration.
+- Native Timely tests and the normal signed build passed from a fixed source snapshot, avoiding concurrent checkout edits during compilation.
+- Deployed with `LocalUpdater`: terminated the previous running instance, replaced `/Applications/Jimmy Tweaks.app`, and launched that exact installed path. Preferences and privacy approvals were preserved.
+- Recorded the user's standing meaning of “deploy” in `AGENTS.md` for future chats in this repository.
+
+
+## 2026-12-02 — JTweakz rebrand and overflowing potion artwork
+
+Renamed the Xcode project, target, shared scheme, app products, entitlements
+filename, current documentation, and user-facing app copy to JTweakz. The
+AppKit wordmark draws a true horizontally mirrored final Z while searchable
+text, accessibility names, and filenames use ordinary JTweakz. Added an ink,
+violet, potion green, and warm cream lab theme, sidebar lockup, General welcome
+panel, and matching About treatment. The code-native flask icon is filled to
+the neck with pale bubbling froth spilling over the rim and dripping outside;
+the mirrored Z now sits entirely against green for contrast. Exported PNG and
+ICNS artwork matches the signed build resources byte for byte.
+
+Preserved the existing bundle ID, executable, reusable certificate, log paths,
+preferences, and window/menu autosave keys. The new updater source path is
+JTweakz.app; the installed destination remains the existing Jimmy Tweaks.app
+under AGENTS.md. No installation, launch, or privacy reset was performed.
+
+Validation: 1,581 core checks and source boundaries passed. All 20 local updater
+checks and script checks passed. Native Settings regressions and the 13-page
+UI smoke passed with desktop access, including search, permissions, menu
+editing, and close/reopen behavior. Inspected the rendered General and About
+screens. The signed Development build passed app and helper signature checks;
+its designated requirement matches the existing installed app. Xcode lists the
+JTweakz target and scheme; every project file reference resolves. Plist, shell
+syntax, and whitespace checks passed. The initial sandboxed Settings attempt
+could not complete through desktop services; rerunning with desktop access
+passed. Build: build/Development/JTweakz.app. Render artifacts:
+build/Tests/Run.g43GMX/settings/.

@@ -10,6 +10,9 @@ final class VisualEffectsPageController: SettingsPageController {
     private weak var fireplaceHeightSlider: PreferenceSlider?
     private weak var fireplaceOffsetSlider: PreferenceSlider?
     private var fireToggles: [PreferenceKey: ActionButton] = [:]
+    private let mouseConfiguration = UI.vertical([], spacing: 12)
+    private var configuredMouseEffect: MouseEffect?
+    private var mouseSliders: [PreferenceSlider] = []
 
     override func build() {
         let prefs = context.preferences
@@ -35,6 +38,7 @@ final class VisualEffectsPageController: SettingsPageController {
         toggle("Show effects for normal window drags", key: .normalWindowEffects, id: "visualEffects.normalWindowDrags",
                description: "Also show your chosen effects when you drag a window by its title bar or resize it from an edge with the left mouse button. Normal mouse input passes through unchanged.",
                keywords: ["normal", "ordinary", "title bar", "edge", "drag", "resize", "move", "left mouse"], section: "Move/Resize", to: effects)
+        mouseControls()
         let ambient = card("Static")
         let picker = ActionPopup(items: StaticEffect.allCases.map(\.title)) { index in
             prefs.set(StaticEffect.allCases[index].rawValue, for: .staticEffect)
@@ -52,6 +56,58 @@ final class VisualEffectsPageController: SettingsPageController {
         refreshers.append { [weak self, weak picker] in
             picker?.selectItem(at: StaticEffect.allCases.firstIndex(of: prefs.staticEffect) ?? 0)
             self?.refreshConfiguration()
+        }
+    }
+
+    private func mouseControls() {
+        let prefs = context.preferences
+        let mouse = card("Mouse Movement")
+        let picker = ActionPopup(items: MouseEffect.allCases.map(\.title)) { [weak self] index in
+            prefs.set(MouseEffect.allCases[index].rawValue, for: .mouseEffect)
+            self?.refreshMouseConfiguration()
+        }
+        add(UI.horizontal([UI.label("Mouse Effect"), NSView(), picker]), to: mouse)
+        metadata(picker, id: "visualEffects.mouse.effect", label: "Mouse Effect",
+                 description: "Choose a trail for normal pointer movement and dragging: Off, Nox Sparkles, or Sparks & Smoke. Runs independently of window and static effects.",
+                 keywords: MouseEffect.allCases.map(\.title) + ["cursor", "pointer", "trail", "mouse", "embers", "smoke", "sparkle"],
+                 section: "Mouse Movement", value: { prefs.mouseEffect.title })
+        mouseConfiguration.identifier = NSUserInterfaceItemIdentifier("visualEffects.mouse.configuration")
+        add(mouseConfiguration, to: mouse)
+        let motionNote = UI.caption("Paused because Reduce Motion is enabled in System Settings. Your effect and options are saved.")
+        add(motionNote, to: mouse)
+        add(UI.caption("Appears over windows and lets clicks pass through. Suspend All, Reduce Motion, and sleep pause mouse effects."), to: mouse)
+        refreshers.append { [weak self, weak picker, weak motionNote] in
+            picker?.selectItem(at: MouseEffect.allCases.firstIndex(of: prefs.mouseEffect) ?? 0)
+            motionNote?.isHidden = !(self?.reduceMotion() ?? true) || prefs.mouseEffect == .none
+            self?.refreshMouseConfiguration()
+        }
+    }
+
+    private func refreshMouseConfiguration() {
+        let prefs = context.preferences, effect = prefs.mouseEffect
+        guard configuredMouseEffect != effect else { mouseSliders.forEach { $0.refresh() }; return }
+        configuredMouseEffect = effect
+        mouseSliders.removeAll()
+        mouseConfiguration.arrangedSubviews.forEach { mouseConfiguration.removeArrangedSubview($0); $0.removeFromSuperview() }
+        controls = controls.filter { !$0.key.hasPrefix("visualEffects.mouse.option.") }
+        context.catalog.remove { $0.id.hasPrefix("visualEffects.mouse.option.") }
+        let description: String
+        switch effect {
+        case .none: description = "Choose a mouse effect to see its options."
+        case .noxSparkles: description = "Scatter glowing gold and amber sparkles along the pointer’s path. The trail drifts and fades when you stop."
+        case .sparksAndSmoke: description = "Fast movement sheds hot embers and soft smoke. Lower Activation Speed to trigger the trail with gentler movements."
+        }
+        add(UI.caption(description), to: mouseConfiguration)
+        for (label, key) in effect.options {
+            let slider = PreferenceSlider(preferences: prefs, key: key)
+            mouseSliders.append(slider)
+            add(UI.horizontal([UI.label(label), NSView(), slider]), to: mouseConfiguration)
+            let detail = key == .mouseActivationSpeed ? "Pointer speed in screen points per second that starts sparks and smoke. Lower values trigger more easily." :
+                label == "Intensity" ? "Adjust how many particles appear along the pointer’s path. Saved independently for \(effect.title)." :
+                "Adjust how long the trail lingers, from half to twice its normal duration. Saved independently for \(effect.title)."
+            metadata(slider.slider, id: "visualEffects.mouse.option." + (key.rawValue.components(separatedBy: ".").last ?? ""),
+                     label: label, description: detail, keywords: [effect.title, "mouse", "cursor", "trail", "speed", "density", "duration"],
+                     section: "Mouse Movement", value: { [weak slider] in slider?.valueText })
         }
     }
 
@@ -268,6 +324,7 @@ private final class PreferenceSlider: NSView {
     private let key: PreferenceKey
     var valueText: String {
         let amount = preferences.int(key)
+        if key == .mouseActivationSpeed { return "\(amount) pt/s" }
         return "\(key == .stormFireplaceOffset && amount > 0 ? "+" : "")\(amount)\(key == .stormFireplaceHeight ? " pt" : "%")"
     }
     init(preferences: PreferenceStore, key: PreferenceKey) {
@@ -283,7 +340,7 @@ private final class PreferenceSlider: NSView {
         slider.target = self; slider.action = #selector(changed)
         let row = UI.horizontal([slider, value]); UI.pin(row, in: self)
         widthAnchor.constraint(equalToConstant: 230).isActive = true
-        value.widthAnchor.constraint(equalToConstant: key == .stormFireplaceHeight || key == .stormFireplaceOffset ? 48 : 34).isActive = true
+        value.widthAnchor.constraint(equalToConstant: key == .mouseActivationSpeed ? 78 : key == .stormFireplaceHeight || key == .stormFireplaceOffset ? 48 : 34).isActive = true
         refresh()
     }
     required init?(coder: NSCoder) { fatalError("Programmatic interface") }

@@ -20,7 +20,7 @@ final class CustomShortcutsPageController: SettingsPageController, NSTableViewDa
 
     override func build() {
         let module = card("")
-        toggle("Enable Custom Shortcuts", key: .shortcutsEnabled, id: "shortcuts.enabled", description: "Run global keyboard and mouse shortcuts while Jimmy Tweaks is in the background.", keywords: ["hotkey", "keyboard", "mouse", "transparent", "absorbing"], section: "Module", to: module)
+        toggle("Enable Custom Shortcuts", key: .shortcutsEnabled, id: "shortcuts.enabled", description: "Run global keyboard and mouse shortcuts while JTweakz is in the background.", keywords: ["hotkey", "keyboard", "mouse", "transparent", "absorbing"], section: "Module", to: module)
         add(status, to: module)
         permissionLink(.accessibility, title: "\(PermissionEntry.accessibility.title) for Absorbing shortcuts…", to: module)
         permissionLink(.inputMonitoring, title: "Input Monitoring for Transparent shortcuts and recording…", to: module)

@@ -16,10 +16,6 @@ import ImageIO
             print("Focused fireplace snowfall mask checks passed.")
             return
         }
-        if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--christmas" {
-            try ChristmasTests.run(root: URL(fileURLWithPath: CommandLine.arguments[2]))
-            return
-        }
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try nativeLayers(root: root)

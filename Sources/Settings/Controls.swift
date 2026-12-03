@@ -90,10 +90,10 @@ enum UI {
     static func caption(_ text: String) -> NSTextField { let label = label(text, size: 12); label.textColor = .secondaryLabelColor; return label }
     static func updateSystemAccessStatus(_ label: NSTextField, permissions: PermissionCoordinator) {
         if !permissions.accessibility {
-            label.stringValue = "Access is needed. Enable Jimmy Tweaks, then return here."
+            label.stringValue = "Access is needed. Enable JTweakz, then return here."
             label.textColor = .systemOrange
         } else if !permissions.eventPosting {
-            label.stringValue = "Permission approved; input control is unavailable. Use Request Device Control and Data Access or restart Jimmy Tweaks."
+            label.stringValue = "Permission approved; input control is unavailable. Use Request Device Control and Data Access or restart JTweakz."
             label.textColor = .systemOrange
         } else {
             label.stringValue = "Permissions granted"
@@ -136,6 +136,7 @@ enum UI {
 }
 
 final class SettingsContext {
+    var menuBar: MenuBarController?
     let preferences: PreferenceStore
     let permissions: PermissionCoordinator
     let runtime: RuntimeCoordinator
@@ -215,7 +216,7 @@ class SettingsPageController: NSViewController {
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 18
         UI.pin(stack, in: document, inset: 26)
         document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
-        let title = UI.label(page.title, size: 28, weight: .semibold); add(title)
+        let title = UI.label(page.title, size: 28, weight: .semibold); title.textColor = BrandTheme.accent; add(title)
         build(); refreshValues()
     }
     func build() {}
@@ -228,8 +229,8 @@ class SettingsPageController: NSViewController {
     }
     @discardableResult func card(_ title: String) -> NSStackView {
         let box = NSBox(); box.boxType = .custom
-        box.borderColor = .separatorColor; box.borderWidth = 0.5; box.cornerRadius = 10
-        box.fillColor = .controlBackgroundColor; box.titlePosition = .noTitle
+        box.borderColor = BrandTheme.cardBorder; box.borderWidth = 1; box.cornerRadius = 12
+        box.fillColor = BrandTheme.cardFill; box.titlePosition = .noTitle
         box.contentViewMargins = NSSize(width: 16, height: 16)
         let content = UI.vertical([], spacing: 12)
         box.contentView = NSView(); UI.pin(content, in: box.contentView!)

@@ -46,7 +46,7 @@ Without pictures, recognizable application icons are used and labeled as such.
 
 `IconAbsorberController` is independent of the window gesture engine. It shares
 only the established preference, permission, logging and Settings context.
-Accessibility discovery runs on a separate worker, excludes Jimmy Tweaks' own
+Accessibility discovery runs on a separate worker, excludes JTweakz' own
 process, and uses bounded per-process AX timeouts. Running-app KVO and supported
 AX notifications trigger updates. A fifteen-second fallback handles apps that
 do not publish status-item creation notifications; it stops when neither the
@@ -80,7 +80,7 @@ sign the helper; distribution re-signs it before signing the enclosing app.
 
 ## Original controls and positioning
 
-The J menu bar icon's menu lists selected, available status items under **Absorbed
+The flask menu bar icon's menu lists selected, available status items under **Absorbed
 Icons** while Icon Absorber is enabled, below **Settings…**, which always comes
 first. Each row shows its captured status icon to the left of the application
 name, falling back to the application icon when no picture is available. Missing
@@ -88,7 +88,7 @@ original icons are captured automatically with existing optional Screen Recordin
 access. **Refresh Icon Pictures** in Settings can retry or update them. Applications with multiple
 status items get separate labeled or numbered rows, in the saved application
 order. The list refreshes whenever the menu opens. Choosing a row opens the
-application's original controls after the J menu closes, using the same temporary
+application's original controls after the flask menu closes, using the same temporary
 restoration and permission checks as the desktop preview. Suspended or otherwise
 blocked items remain listed with disabled actions; disabling the module removes
 the section.
@@ -133,7 +133,7 @@ runtime validation on the supported OS.
 ## Compatibility limits
 
 This private API can change or disappear in any update. Only macOS major version
-27 is enabled; other versions fail safely while the rest of Jimmy Tweaks remains
+27 is enabled; other versions fail safely while the rest of JTweakz remains
 usable. Presence/signature checks establish capability, not behavioral support.
 
 The assertion cannot promise to preserve Apple modules beyond its nine supported
@@ -187,7 +187,7 @@ Build/open the app, grant its own Accessibility permission if needed, then:
    left/right behavior and automatic re-hiding after the controls close.
 3. Test the hidden-AXPress option separately. Verify icon visibility and actual
    slider/display response; an AX success code is insufficient.
-4. With an item hidden, force-quit Jimmy Tweaks. Verify the icon returns without
+4. With an item hidden, force-quit JTweakz. Verify the icon returns without
    restarting its owner. Separately kill the visibility holder and confirm the
    parent/window controls continue running and report the service fault.
 5. Operate all unrelated/system controls while restricting. Confirm unsupported

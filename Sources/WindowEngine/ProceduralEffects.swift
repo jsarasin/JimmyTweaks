@@ -101,7 +101,7 @@ final class ProceduralEffects {
             descriptor.vertexFunction = library.makeFunction(name: "spriteVertex")
             descriptor.fragmentFunction = library.makeFunction(name: "spriteFragment")
             spritePipeline = try device.makeRenderPipelineState(descriptor: descriptor)
-        } catch { NSLog("Jimmy Tweaks: procedural effects unavailable: %@", String(describing: error)); return nil }
+        } catch { NSLog("JTweakz: procedural effects unavailable: %@", String(describing: error)); return nil }
         self.device = device; self.queue = queue
     }
 

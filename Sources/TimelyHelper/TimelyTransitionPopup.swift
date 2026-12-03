@@ -36,12 +36,14 @@ enum TimelyEncouragement {
 /// A nonactivating notification card; opening it never changes the frontmost application.
 final class TimelyTransitionPopup {
     private(set) var panel: NSPanel?
+    var onDismiss: (() -> Void)?
     private var displayObserver: NSObjectProtocol?
     private var lastSaying: String?
     private var lastCharacter: TimelyEncouragementArt.Character?
-    func show(previous: TimelyStep, next: TimelyStep?) {
+    func show(previous: TimelyStep, next: TimelyStep?, completion: Date, snoozedSeconds: TimeInterval,
+              totalSnoozedSeconds: TimeInterval, totalPausedSeconds: TimeInterval, snooze: @escaping (Int) -> Void) {
         dismiss()
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 510, height: 280), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 510, height: 360), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.title = "Timely Helper"; panel.level = .floating; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isReleasedWhenClosed = false
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
@@ -49,8 +51,20 @@ final class TimelyTransitionPopup {
         material.wantsLayer = true; material.layer?.cornerRadius = 18; material.layer?.masksToBounds = true
         material.layer?.borderWidth = 1; material.layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
         panel.contentView = material
-        let close = ActionButton("Dismiss") { [weak self] in self?.dismiss() }
-        close.controlSize = .small; close.setAccessibilityLabel("Dismiss activity notification")
+        let close = ActionButton(next == nil ? "Done" : "Next Activity") { [weak self] in self?.dismiss() }
+        close.controlSize = .regular; close.setAccessibilityLabel(close.title)
+        close.keyEquivalent = "\r"; close.isBordered = false
+        close.wantsLayer = true; close.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        close.layer?.cornerRadius = 8
+        close.font = .systemFont(ofSize: 13, weight: .semibold)
+        close.attributedTitle = NSAttributedString(string: close.title, attributes: [.foregroundColor: NSColor.white, .font: close.font!])
+        if next != nil {
+            close.image = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)
+            close.imagePosition = .imageTrailing; close.contentTintColor = .white
+        }
+        close.widthAnchor.constraint(equalToConstant: close.intrinsicContentSize.width + 28).isActive = true
+        close.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        panel.defaultButtonCell = close.cell as? NSButtonCell
         let heading = UI.horizontal([UI.label(next == nil ? "Schedule complete" : "Time for your next activity", size: 14, weight: .semibold), NSView(), close])
         let arrow = NSImageView(image: TimelyIconArt.nextArrow)
         arrow.imageScaling = .scaleProportionallyDown
@@ -58,7 +72,7 @@ final class TimelyTransitionPopup {
         arrow.heightAnchor.constraint(equalToConstant: 72).isActive = true
         let previousCard = activity(previous, caption: "Finished", duration: nil)
         let nextCard = next.map { activity($0, caption: "Up next", duration: TimelyDuration.description($0.seconds)) }
-            ?? completion()
+            ?? completionCard()
         let row = UI.horizontal([previousCard, arrow, nextCard], spacing: 12)
         row.distribution = .fill
         previousCard.widthAnchor.constraint(equalTo: nextCard.widthAnchor).isActive = true
@@ -88,16 +102,46 @@ final class TimelyTransitionPopup {
             encouragementRow.topAnchor.constraint(equalTo: footer.topAnchor),
             encouragementRow.bottomAnchor.constraint(equalTo: footer.bottomAnchor)
         ])
-        let content = UI.vertical([heading, inset, footer], spacing: 16)
+        let finish = UI.caption("\(next == nil ? "Completed at" : "Completes at") \(TimelyClockTime.text(completion))")
+        finish.identifier = NSUserInterfaceItemIdentifier("timelyHelper.transition.completion")
+        let delayText: String
+        if next == nil {
+            delayText = "Total delay: \(Self.elapsedText(totalSnoozedSeconds + totalPausedSeconds))\nSnoozed: \(Self.elapsedText(totalSnoozedSeconds)) · Paused: \(Self.elapsedText(totalPausedSeconds))"
+        } else {
+            delayText = "Snoozed for \(Self.elapsedText(snoozedSeconds))"
+        }
+        let delay = UI.label(delayText, size: 12, weight: .semibold)
+        delay.textColor = next == nil && totalSnoozedSeconds + totalPausedSeconds == 0 ? .secondaryLabelColor : .systemRed
+        delay.isHidden = next != nil && snoozedSeconds == 0
+        delay.identifier = NSUserInterfaceItemIdentifier("timelyHelper.transition.delay")
+        let timing = UI.vertical([finish, delay], spacing: 4)
+        let minutes = [1, 5, 10]
+        var selectedMinutes = 5
+        let duration = ActionPopup(items: minutes.map { "\($0)m" }) { selectedMinutes = minutes[$0] }
+        duration.selectItem(at: 1); duration.controlSize = .small
+        duration.identifier = NSUserInterfaceItemIdentifier("timelyHelper.transition.snoozeDuration")
+        duration.setAccessibilityLabel("Snooze duration")
+        let snoozeButton = ActionButton("Snooze") { snooze(selectedMinutes) }
+        snoozeButton.controlSize = .small
+        snoozeButton.identifier = NSUserInterfaceItemIdentifier("timelyHelper.transition.snooze")
+        snoozeButton.setAccessibilityLabel("Snooze activity notification")
+        let actions = UI.horizontal([timing, NSView(), snoozeButton, duration], spacing: 6)
+        let content = UI.vertical([heading, inset, footer, actions], spacing: 16)
         UI.pin(content, in: material, inset: 20)
         heading.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         inset.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         footer.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        actions.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         self.panel = panel; position()
         displayObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.position() }
         panel.orderFrontRegardless()
         let announcement = next.map { "Finished \(previous.title). Next: \($0.title), for \(TimelyDuration.description($0.seconds))." } ?? "Finished \(previous.title). Schedule complete."
-        NSAccessibility.post(element: material, notification: .announcementRequested, userInfo: [.announcement: announcement + " " + saying, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        NSAccessibility.post(element: material, notification: .announcementRequested, userInfo: [.announcement: announcement + " " + finish.stringValue + ". " + (delay.isHidden ? "" : delayText + ". ") + saying, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+    private static func elapsedText(_ interval: TimeInterval) -> String {
+        let seconds = max(0, Int(interval.rounded(.down)))
+        if seconds >= 3600 { return "\(seconds / 3600)h \(seconds / 60 % 60)m \(seconds % 60)s" }
+        return seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
     }
     private func activity(_ step: TimelyStep, caption: String, duration: String?) -> NSView {
         let icon = NSImageView(image: TimelyIconArt.image(step.iconID))
@@ -122,7 +166,7 @@ final class TimelyTransitionPopup {
         activityRow.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
         return column
     }
-    private func completion() -> NSView {
+    private func completionCard() -> NSView {
         let seal = NSImageView(image: NSImage(systemSymbolName: "checkmark.seal.fill", accessibilityDescription: "Complete")!)
         seal.imageScaling = .scaleProportionallyUpOrDown
         seal.contentTintColor = .systemMint
@@ -140,8 +184,10 @@ final class TimelyTransitionPopup {
         panel.setFrameOrigin(NSPoint(x: visible.maxX - panel.frame.width - 18, y: visible.maxY - panel.frame.height - 18))
     }
     func dismiss() {
+        let wasVisible = panel != nil
         if let displayObserver { NotificationCenter.default.removeObserver(displayObserver) }; displayObserver = nil
         panel?.orderOut(nil); panel = nil
+        if wasVisible { onDismiss?() }
     }
     deinit { dismiss() }
 }
